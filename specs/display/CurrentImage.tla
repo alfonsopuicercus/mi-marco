@@ -160,7 +160,9 @@ Upload ==
     /\ UNCHANGED <<link, panel, lock, rq, ureg, rreg, rotations, losses>>
 
 \* The rotation task: an album picture, or (a hotspot session ending) the
-\* last picture again
+\* last picture again. ShowFile also covers KEY2 back and KEY1 forward:
+\* both choose an existing album entry and use the same locked draw. Their
+\* in-memory cursor does not add a file write or survive power loss.
 Rotate ==
     /\ rq = <<>> /\ rotations < MaxRotations
     /\ \/ \E a \in Albums : rq' = ShowFile(a)

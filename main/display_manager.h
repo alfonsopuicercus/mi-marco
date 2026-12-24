@@ -14,6 +14,11 @@ esp_err_t display_manager_init(void);
 // ESP_ERR_TIMEOUT if the panel stays busy, DISPLAY_ERR_PANEL if it failed
 esp_err_t display_manager_show_image(const char *filename);
 
+// EE04 album navigation. Forward returns ESP_ERR_NOT_FOUND at the newest
+// photo so the normal rotation can pick a new image.
+bool display_manager_previous(void);
+esp_err_t display_manager_forward(void);
+
 esp_err_t display_manager_show_calibration(void);
 esp_err_t display_manager_clear(void);
 bool display_manager_is_busy(void);

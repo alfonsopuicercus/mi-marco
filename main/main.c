@@ -308,6 +308,25 @@ static void late_wifi_task(void *arg)
     vTaskDelete(NULL);
 }
 
+// Both the awake and deep-sleep routes use the same physical key. Only an
+// awake frame has started the network services for Home Assistant.
+static void handle_secondary_key(bool awake)
+{
+#ifdef BOARD_HAL_CLEAR_KEY_IS_PREVIOUS
+    ESP_LOGI(TAG, "KEY2 pressed, returning to the previous photo");
+    if (!display_manager_previous()) {
+        return;  // Keep the picture and its ETag when there is no previous photo
+    }
+#else
+    ESP_LOGI(TAG, "Clear button pressed, clearing display");
+    display_manager_clear();
+#endif
+    config_manager_clear_image_etag();
+    if (awake) {
+        ha_notify_update();
+    }
+}
+
 static void button_task(void *arg)
 {
     bool last_boot_state = 1;  // released, so an NC key never triggers
@@ -378,11 +397,8 @@ static void button_task(void *arg)
                 uint32_t duration = (xTaskGetTickCount() - clear_press_time) * portTICK_PERIOD_MS;
 
                 if (duration > 50 && duration < 3000) {
-                    ESP_LOGI(TAG, "Clear button pressed, clearing display");
                     power_manager_reset_sleep_timer();
-                    display_manager_clear();
-                    config_manager_clear_image_etag();
-                    ha_notify_update();
+                    handle_secondary_key(true);
                 }
             }
             last_clear_state = current_clear_state;
@@ -833,9 +849,7 @@ void app_main(void)
 
     switch (wakeup_src) {
     case WAKEUP_SOURCE_CLEAR_BUTTON:
-        ESP_LOGI(TAG, "CLEAR button wakeup detected - clearing display and sleeping");
-        display_manager_clear();
-        config_manager_clear_image_etag();
+        handle_secondary_key(false);
         power_manager_enter_sleep();
         break;
 

@@ -399,6 +399,8 @@ target_include_directories(
 )
 gtest_discover_tests(download_name_test)
 
+firmware_test(photo_history_test SOURCES test_photo_history.cpp ../main/photo_history.c)
+
 # One random rotation from storage: no repeats within a cycle (#114), and
 # recovery from images that won't display
 firmware_test(random_rotation_test SOURCES test_random_rotation.cpp ../main/random_rotation.c

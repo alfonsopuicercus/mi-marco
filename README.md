@@ -14,6 +14,12 @@ Abre [Mi marco](http://photoframe.local/) en Safari desde la misma red wifi. Pue
 - **Conservar foto editable** está activado de forma predeterminada. Guarda en el marco una imagen reducida de hasta 1000 píxeles de lado y 150 KiB, con los ajustes y las zonas fuera del recorte. Cualquier persona que tenga acceso al álbum puede recuperar esas zonas. Desmarca la casilla si solo quieres guardar la parte visible. En fotos antiguas solo se puede trabajar a partir del recorte guardado, con menos detalle.
 - **Ajustes** permite seleccionar álbumes, orden aleatorio o secuencial y horario diario o intervalo fijo.
 
+## Botones del EE04
+
+- **KEY1**, junto al USB-C, avanza una foto. **KEY2**, justo a su lado, vuelve a la anterior incluso en orden aleatorio. Pulsa una vez y suelta. Espera a que termine el refresco antes de volver a pulsar.
+- El marco recuerda hasta 16 fotos de los álbumes, incluida la actual. Al retroceder, **KEY1** o **Siguiente** recorre de nuevo esas fotos. Si no queda ninguna anterior, **KEY2** deja la pantalla como está. Se omiten las fotos borradas y los álbumes desactivados.
+- El historial empieza con la foto del álbum que está en pantalla al arrancar. Se conserva en reposo y se reinicia al cortar la alimentación o reiniciar la placa. Los botones funcionan con el cambio automático desactivado.
+
 ## Actualización por wifi
 
 En **Ajustes → Actualizar Mi marco → Buscar**, el marco consulta la [última versión](https://github.com/alfonsopuicercus/mi-marco/releases/latest) por internet. Pulsa **Instalar** cuando estés listo. Mantén el marco enchufado y espera a que se reinicie antes de recargar la página. Deja desactivada la actualización automática si prefieres decidir cuándo instalar.

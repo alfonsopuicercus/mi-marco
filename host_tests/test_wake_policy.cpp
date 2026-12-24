@@ -7,6 +7,7 @@
 #include <ctime>
 
 extern "C" {
+#include "../components/board_hal/include/board_seeedstudio_xiao_ee04.h"
 #include "cron.h"
 #include "network_backoff.h"
 #include "wake_policy.h"
@@ -22,6 +23,20 @@ wakeup_source_t Source(bool timer, bool ext0, bool ext1, uint64_t pins, int wake
                        int rotate = kRotate, int clear = kClear)
 {
     return wake_policy_source(timer, ext0, ext1, pins, wake, rotate, clear);
+}
+
+TEST(WakeSource, Ee04Key2WakesForPreviousAndLeavesKey1ForNext)
+{
+    // The host GPIO stub does not provide the ESP32-S3 pin constants.
+    enum { GPIO_NUM_2 = 2, GPIO_NUM_3 = 3, GPIO_NUM_5 = 5 };
+    EXPECT_TRUE(BOARD_HAL_CLEAR_KEY_IS_PREVIOUS);
+    const auto source = [](int pin) {
+        return Source(false, false, true, 1ULL << pin, BOARD_HAL_WAKEUP_KEY, BOARD_HAL_ROTATE_KEY,
+                      BOARD_HAL_CLEAR_KEY);
+    };
+    EXPECT_EQ(source(3), WAKEUP_SOURCE_CLEAR_BUTTON);
+    EXPECT_EQ(source(2), WAKEUP_SOURCE_ROTATE_BUTTON);
+    EXPECT_EQ(source(5), WAKEUP_SOURCE_BOOT_BUTTON);
 }
 
 TEST(WakeSource, TimerWinsOverButtons)

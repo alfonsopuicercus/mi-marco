@@ -270,7 +270,11 @@ esp_err_t power_manager_init(void)
         ESP_LOGI(TAG, "Wakeup caused by ROTATE button (GPIO %d)", BOARD_HAL_ROTATE_KEY);
         break;
     case WAKEUP_SOURCE_CLEAR_BUTTON:
+#ifdef BOARD_HAL_CLEAR_KEY_IS_PREVIOUS
+        ESP_LOGI(TAG, "Wakeup caused by PREVIOUS button (GPIO %d)", BOARD_HAL_CLEAR_KEY);
+#else
         ESP_LOGI(TAG, "Wakeup caused by CLEAR button (GPIO %d)", BOARD_HAL_CLEAR_KEY);
+#endif
         break;
     case WAKEUP_SOURCE_EXT1_UNKNOWN:
         ESP_LOGI(TAG, "Wakeup caused by EXT1 (unknown GPIO: 0x%llx)", ext1_wakeup_pin_mask);
@@ -416,6 +420,19 @@ void power_manager_enter_sleep(void)
 #endif
 
     uint64_t wakeup_mask = ext1_button_mask();
+#ifdef BOARD_HAL_CLEAR_KEY_IS_PREVIOUS
+    // Empty history can return immediately while KEY2 is still down. EXT1 is
+    // level-triggered, so wait for release before rearming. A stuck KEY2 must
+    // not keep the board awake or reboot it in a loop.
+    if (wakeup_source == WAKEUP_SOURCE_CLEAR_BUTTON) {
+        for (int i = 0; i < 60 && gpio_get_level(BOARD_HAL_CLEAR_KEY) == 0; i++) {
+            vTaskDelay(pdMS_TO_TICKS(50));
+        }
+        if (gpio_get_level(BOARD_HAL_CLEAR_KEY) == 0) {
+            wakeup_mask &= ~(1ULL << BOARD_HAL_CLEAR_KEY);
+        }
+    }
+#endif
     if (wakeup_mask != 0) {
         esp_sleep_enable_ext1_wakeup(wakeup_mask, EXT1_WAKEUP_MODE);
     }

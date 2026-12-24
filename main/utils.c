@@ -1171,6 +1171,20 @@ esp_err_t trigger_image_rotation_at(rotation_trigger_t trigger, time_t now)
     } else {
         // A storage picture isn't the URL's: a 304 for its ETag must not keep it
         // up. Nothing drawn leaves the URL's picture, and its ETag, in place.
+#ifdef BOARD_HAL_CLEAR_KEY_IS_PREVIOUS
+        // KEY1 and Siguiente first retrace any KEY2 steps. Scheduled changes
+        // always use the selected album order and start a fresh branch.
+        if (trigger == ROTATION_TRIGGER_ROTATE_BUTTON || trigger == ROTATION_TRIGGER_API) {
+            esp_err_t forward = display_manager_forward();
+            if (forward != ESP_ERR_NOT_FOUND) {
+                if (forward == ESP_OK) {
+                    config_manager_clear_image_etag();
+                }
+                free(sched);
+                return forward;
+            }
+        }
+#endif
         if (display_manager_rotate_from_storage(sched->sequential)) {
             config_manager_clear_image_etag();
         }

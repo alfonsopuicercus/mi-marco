@@ -13,12 +13,14 @@
 #include "GUI_Paint.h"
 #include "GUI_RawBuffer.h"
 #include "album_manager.h"
+#include "album_name.h"
 #include "board_hal.h"
 #include "config.h"
 #include "config_manager.h"
 #include "display_flow.h"
 #include "display_type.h"
 #include "epaper.h"
+#include "esp_attr.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_random.h"
@@ -28,6 +30,7 @@
 #include "image_pick.h"
 #include "image_routes.h"
 #include "nvs.h"
+#include "photo_history.h"
 #include "processing_settings.h"
 #include "random_rotation.h"
 #include "storage.h"
@@ -118,6 +121,42 @@ static void create_image_link(const char *target_path)
     }
 }
 
+#ifdef BOARD_HAL_CLEAR_KEY_IS_PREVIOUS
+// Retained across sleep without changing the saved album, shuffle cycle or
+// schedule. Read and modify only under the display lock after initialization.
+RTC_DATA_ATTR static photo_history_t history = {0};
+
+static bool read_current_link(char *path, size_t size);
+
+static bool album_photo(const char *path, char album[ALBUM_NAME_MAX_LEN + 1])
+{
+    const char prefix[] = IMAGE_DIRECTORY "/";
+    if (!path || strncmp(path, prefix, sizeof(prefix) - 1) != 0 || !display_flow_replayable(path)) {
+        return false;
+    }
+    const char *name = path + sizeof(prefix) - 1;
+    const char *slash = strchr(name, '/');
+    if (!slash || slash - name > ALBUM_NAME_MAX_LEN || !slash[1] || slash[1] == '.' ||
+        strpbrk(slash + 1, "/\\") || strstr(slash + 1, "..")) {
+        return false;
+    }
+    memcpy(album, name, slash - name);
+    album[slash - name] = '\0';
+    return album_name_is_valid(album);
+}
+
+static void remember_photo(const char *path)
+{
+    char album[ALBUM_NAME_MAX_LEN + 1];
+    photo_history_visit(&history, album_photo(path, album) ? path : NULL);
+}
+#else
+static void remember_photo(const char *path)
+{
+    (void) path;
+}
+#endif
+
 esp_err_t display_manager_init(void)
 {
     display_mutex = xSemaphoreCreateMutex();
@@ -137,6 +176,16 @@ esp_err_t display_manager_init(void)
 
     display_manager_initialize_paint();
 
+#ifdef BOARD_HAL_CLEAR_KEY_IS_PREVIOUS
+    // Include the photo already on the glass when installing this firmware.
+    // The full path lives in the link, while current_image is short and volatile.
+    if (photo_history_empty(&history)) {
+        char linked[512] = {0};
+        if (read_current_link(linked, sizeof(linked))) {
+            remember_photo(linked);
+        }
+    }
+#endif
     ESP_LOGI(TAG, "Display manager initialized");
     return ESP_OK;
 }
@@ -254,17 +303,10 @@ void display_manager_unlock(void)
     xSemaphoreGive(display_mutex);
 }
 
-esp_err_t display_manager_show_image(const char *filename)
+// Navigation and normal draws share one panel operation. The caller owns
+// the mutex until both the draw result and the history cursor are committed.
+static esp_err_t show_image_locked(const char *filename)
 {
-    if (!filename || strlen(filename) == 0) {
-        return ESP_ERR_INVALID_ARG;
-    }
-
-    if (xSemaphoreTake(display_mutex, pdMS_TO_TICKS(DISPLAY_LOCK_TIMEOUT_MS)) != pdTRUE) {
-        ESP_LOGE(TAG, "Failed to acquire display mutex");
-        return ESP_ERR_TIMEOUT;
-    }
-
     ESP_LOGI(TAG, "Displaying image: %s", filename);
     ESP_LOGI(TAG, "Free heap before display: %lu bytes", esp_get_free_heap_size());
 
@@ -279,7 +321,6 @@ esp_err_t display_manager_show_image(const char *filename)
         ESP_LOGI(TAG, "Reading EPDGZ file into buffer");
         if (GUI_ReadEPDGZ(filename) != 0) {
             ESP_LOGE(TAG, "Failed to read EPDGZ file");
-            xSemaphoreGive(display_mutex);
             return ESP_FAIL;
         }
         // Adapt a picture stored for another panel color model, only on boards
@@ -297,7 +338,6 @@ esp_err_t display_manager_show_image(const char *filename)
                                               : GUI_ReadPng_RGB_6Color(filename, 0, 0);
         if (result != 0) {
             ESP_LOGE(TAG, "Failed to read PNG file");
-            xSemaphoreGive(display_mutex);
             return ESP_FAIL;
         }
     } else {
@@ -306,7 +346,6 @@ esp_err_t display_manager_show_image(const char *filename)
                                               : GUI_ReadBmp_RGB_6Color(filename, 0, 0);
         if (result != 0) {
             ESP_LOGE(TAG, "Failed to read BMP file");
-            xSemaphoreGive(display_mutex);
             return ESP_FAIL;
         }
     }
@@ -318,7 +357,6 @@ esp_err_t display_manager_show_image(const char *filename)
 
     ESP_LOGI(TAG, "Calling epaper_display...");
     if (!display_panel()) {
-        xSemaphoreGive(display_mutex);
         return DISPLAY_ERR_PANEL;
     }
     ESP_LOGI(TAG, "epaper_display returned successfully");
@@ -331,11 +369,73 @@ esp_err_t display_manager_show_image(const char *filename)
     create_image_link(filename);
     ESP_LOGD(TAG, "Created link to: %s", filename);
 
-    xSemaphoreGive(display_mutex);
-
     ESP_LOGI(TAG, "Image displayed successfully");
     return ESP_OK;
 }
+
+esp_err_t display_manager_show_image(const char *filename)
+{
+    if (!filename || strlen(filename) == 0) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    if (xSemaphoreTake(display_mutex, pdMS_TO_TICKS(DISPLAY_LOCK_TIMEOUT_MS)) != pdTRUE) {
+        ESP_LOGE(TAG, "Failed to acquire display mutex");
+        return ESP_ERR_TIMEOUT;
+    }
+
+    esp_err_t result = show_image_locked(filename);
+    if (result == ESP_OK) {
+        remember_photo(filename);
+    }
+    xSemaphoreGive(display_mutex);
+    return result;
+}
+
+#ifdef BOARD_HAL_CLEAR_KEY_IS_PREVIOUS
+static photo_step_result_t replay_album_photo(const char *path, void *ctx)
+{
+    char album[ALBUM_NAME_MAX_LEN + 1];
+    struct stat st;
+    if (!album_photo(path, album) || !album_manager_is_album_enabled(album) ||
+        stat(path, &st) != 0 || !S_ISREG(st.st_mode)) {
+        return PHOTO_SKIP;
+    }
+    esp_err_t err = show_image_locked(path);
+    if (err == ESP_OK) {
+        return PHOTO_SHOWN;
+    }
+    if (err == DISPLAY_ERR_PANEL || err == ESP_ERR_TIMEOUT) {
+        *(esp_err_t *) ctx = err;
+        return PHOTO_STOP;
+    }
+    return PHOTO_SKIP;
+}
+
+static esp_err_t navigate_album(int direction)
+{
+    esp_err_t result = display_manager_lock();
+    if (result != ESP_OK) {
+        return result;
+    }
+    result = ESP_ERR_NOT_FOUND;
+    if (photo_history_step(&history, direction, replay_album_photo, &result)) {
+        result = ESP_OK;
+    }
+    display_manager_unlock();
+    return result;
+}
+
+bool display_manager_previous(void)
+{
+    return navigate_album(-1) == ESP_OK;
+}
+
+esp_err_t display_manager_forward(void)
+{
+    return navigate_album(1);
+}
+#endif
 
 esp_err_t display_manager_show_rgb_buffer(const uint8_t *rgb_buffer, int width, int height)
 {
@@ -380,6 +480,7 @@ esp_err_t display_manager_show_rgb_buffer(const uint8_t *rgb_buffer, int width, 
     ESP_LOGI(TAG, "Free heap after display: %lu bytes", esp_get_free_heap_size());
 
     current_image[0] = '\0';
+    remember_photo(NULL);
 
     xSemaphoreGive(display_mutex);
 
@@ -563,6 +664,7 @@ esp_err_t display_manager_end_rgb_stream(bool show, const display_publish_t *pub
             current_image[0] = '\0';
             unlink(CURRENT_IMAGE_LINK);
         }
+        remember_photo(record);
     }
 
     xSemaphoreGive(display_mutex);
@@ -657,6 +759,9 @@ static bool read_current_link(char *path, size_t size)
 
 void display_manager_note_moved(const char *from_path, const char *to_path)
 {
+#ifdef BOARD_HAL_CLEAR_KEY_IS_PREVIOUS
+    photo_history_move(&history, from_path, to_path);
+#endif
     // FAT ignores case: the picture may have been shown under another spelling
     bool ignore_case = storage_get_type() == STORAGE_TYPE_SDCARD;
     char linked[512] = {0};
