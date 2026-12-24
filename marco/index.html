@@ -1,0 +1,702 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#fcf8f1" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Mi marco" />
+    <title>Mi marco</title>
+    <link rel="icon" href="data:," />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <style>
+      :root {
+        color-scheme: light;
+        --bg: #fcf8f1;
+        --ink: #1a1918;
+        --green: #00534b;
+        --muted: #655e54;
+        --rule: #d8d1c6;
+        --serif: Georgia, "Times New Roman", serif;
+        --sans:
+          -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        color: var(--ink);
+        background: var(--bg);
+        font: 17px/1.38 var(--sans);
+        -webkit-font-smoothing: antialiased;
+      }
+      main {
+        width: min(100%, 660px);
+        margin: auto;
+        padding: max(12px, env(safe-area-inset-top)) 16px
+          max(34px, env(safe-area-inset-bottom));
+      }
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      h1,
+      h2,
+      h3,
+      .serif {
+        font-family: var(--serif);
+      }
+      h1 {
+        font-size: clamp(35px, 8.5vw, 43px);
+        line-height: 1.15;
+        letter-spacing: -1.3px;
+      }
+      h2 {
+        font-size: 29px;
+        letter-spacing: -0.8px;
+        line-height: 1.1;
+      }
+      h3 {
+        font-size: 22px;
+      }
+      header,
+      .row,
+      .heading {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      header {
+        margin-bottom: 11px;
+      }
+      button,
+      a,
+      input,
+      select {
+        font: inherit;
+        touch-action: manipulation;
+        -webkit-tap-highlight-color: transparent;
+      }
+      button,
+      a {
+        color: var(--green);
+      }
+      button {
+        border: 0;
+        cursor: pointer;
+        background: none;
+        padding: 0;
+        min-height: 44px;
+        font-weight: 600;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+      }
+      button:active {
+        opacity: 0.68;
+      }
+      button:disabled {
+        opacity: 0.44;
+        cursor: auto;
+      }
+      button:focus-visible,
+      a:focus-visible {
+        outline: 3px solid #b46131;
+        outline-offset: 3px;
+      }
+      svg {
+        height: 1.24em;
+        width: 1.24em;
+        flex-shrink: 0;
+        stroke: currentColor;
+        fill: none;
+        stroke-width: 1.9;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      #gear,
+      .close {
+        width: 44px;
+        margin-right: -7px;
+        color: var(--ink);
+        font-size: 21px;
+      }
+      .photo {
+        background: #eae5da;
+        aspect-ratio: 5/3;
+        border-radius: 13px;
+        overflow: hidden;
+        position: relative;
+      }
+      img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+      #current,
+      .tile canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+      }
+      #cadence {
+        margin-top: 9px;
+        color: var(--muted);
+        font-size: 15px;
+        line-height: 1.35;
+      }
+      .photo > #current {
+        position: absolute;
+        inset: 0;
+      }
+      .blank {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        text-align: center;
+        padding: 20px;
+        gap: 11px;
+        color: var(--green);
+      }
+      .blank svg {
+        width: 52px;
+        height: 52px;
+        margin: auto;
+        stroke-width: 1.2;
+      }
+      .blank span {
+        font: 21px/1.25 var(--serif);
+      }
+      .caption {
+        margin: 0 2px 6px;
+        font: 17px var(--serif);
+      }
+      #next {
+        font-weight: 500;
+        gap: 3px;
+        color: var(--ink);
+        font-size: 18px;
+      }
+      #next svg {
+        width: 17px;
+        stroke-width: 2.5;
+      }
+      #state {
+        display: flex;
+        gap: 7px;
+        align-items: center;
+      }
+      #state:before {
+        content: "";
+        height: 10px;
+        width: 10px;
+        border-radius: 50%;
+        background: #137729;
+      }
+      #state.off:before {
+        background: #a3542c;
+      }
+      .primary,
+      .secondary {
+        width: 100%;
+        min-height: 49px;
+        border-radius: 13px;
+        padding: 10px;
+        font-size: 17px;
+      }
+      .primary {
+        color: white;
+        background: var(--green);
+      }
+      .secondary {
+        background: #eee9df;
+        color: var(--green);
+      }
+      #add {
+        font: bold 21px var(--serif);
+        min-height: 51px;
+        gap: 10px;
+      }
+      #add svg {
+        width: 24px;
+        stroke-width: 2.4;
+      }
+      .heading {
+        margin-top: 19px;
+      }
+      .heading button {
+        font: bold 17px var(--serif);
+        gap: 4px;
+      }
+      #tabs {
+        display: flex;
+        gap: 12px;
+        overflow: auto;
+        scrollbar-width: none;
+        border-bottom: 1px solid var(--rule);
+        margin: 0 0 12px;
+      }
+      #tabs button {
+        flex: 0 0 auto;
+        min-width: 78px;
+        font: 18px var(--serif);
+        padding: 4px 11px 9px;
+        border-bottom: 3px solid transparent;
+        color: var(--ink);
+        max-width: 100%;
+        overflow-wrap: anywhere;
+      }
+      #tabs button[aria-pressed="true"] {
+        color: var(--green);
+        font-weight: bold;
+        border-color: currentColor;
+      }
+      #grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 5px;
+      }
+      .tile {
+        border-radius: 7px;
+        overflow: hidden;
+        aspect-ratio: 5/3;
+        display: block;
+        width: 100%;
+        min-height: 0;
+        background: #e8e4d9;
+      }
+      .empty {
+        grid-column: 1/-1;
+        text-align: center;
+        padding: 21px 14px 22px;
+        color: var(--muted);
+        font-size: 16px;
+        line-height: 1.55;
+      }
+      .empty strong {
+        display: block;
+        font: bold 20px/1.6 var(--serif);
+        color: var(--ink);
+      }
+      #schedule {
+        font: 500 15px var(--sans);
+        margin: 18px auto 0;
+        display: flex;
+        min-height: 44px;
+        padding: 0 8px;
+        gap: 8px;
+      }
+      #schedule svg {
+        height: 18px;
+      }
+      dialog {
+        background: var(--bg);
+        color: var(--ink);
+        width: min(94vw, 480px);
+        max-height: 92dvh;
+        border: 0;
+        border-radius: 22px;
+        padding: 16px 21px 23px;
+        overscroll-behavior: contain;
+      }
+      dialog::backdrop {
+        background: rgba(22, 28, 25, 0.45);
+      }
+      dialog:focus {
+        outline: none;
+      }
+      dialog h2 {
+        font-size: 26px;
+      }
+      dialog .row {
+        margin-bottom: 12px;
+      }
+      dialog p,
+      small {
+        font-size: 15px;
+        line-height: 1.45;
+        color: var(--muted);
+      }
+      dialog .primary,
+      dialog .secondary {
+        margin-top: 13px;
+      }
+      dialog .preview {
+        width: 100%;
+        height: auto;
+        max-height: 42vh;
+        aspect-ratio: 5/3;
+        background: white;
+        object-fit: contain;
+        border-radius: 10px;
+      }
+      dialog canvas {
+        display: block;
+      }
+      #first:not(:empty) {
+        margin-top: 8px;
+      }
+      #prompt {
+        margin: 0;
+      }
+      #upload .tick {
+        margin-top: 8px;
+      }
+      #upload button.primary {
+        margin-top: 6px;
+      }
+      #sheet {
+        overflow-x: hidden;
+      }
+      body:has(dialog[open]) {
+        overflow: hidden;
+      }
+      label {
+        display: block;
+        font-size: 16px;
+        font-weight: 600;
+        margin: 16px 0 5px;
+      }
+      input:not([type="checkbox"], [type="range"]),
+      select {
+        background: white;
+        color: var(--ink);
+        padding: 12px;
+        width: 100%;
+        min-height: 48px;
+        border-radius: 10px;
+        border: 1px solid var(--rule);
+        font-size: 17px;
+        max-width: 100%;
+      }
+      select {
+        appearance: none;
+        -webkit-appearance: none;
+        height: 48px;
+        padding-right: 38px;
+        background-image:
+          linear-gradient(45deg, transparent 50%, var(--green) 50%),
+          linear-gradient(135deg, var(--green) 50%, transparent 50%);
+        background-size: 7px 7px;
+        background-repeat: no-repeat;
+        background-position:
+          right 20px center,
+          right 13px center;
+      }
+      input[type="range"] {
+        width: 100%;
+        accent-color: var(--green);
+      }
+      .tick {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        min-height: 45px;
+        margin: 0;
+        font-weight: 500;
+        line-height: 1.25;
+        overflow-wrap: anywhere;
+      }
+      .tick input {
+        flex-shrink: 0;
+        accent-color: var(--green);
+        width: 22px;
+        height: 22px;
+        margin: 0;
+      }
+      .divide {
+        border-top: 1px solid var(--rule);
+        margin: 12px 0;
+        padding-top: 13px;
+      }
+      dialog a {
+        display: inline-block;
+        padding: 10px 0;
+        font-size: 16px;
+      }
+      #toast,
+      #wait {
+        background: #173932;
+        color: #fff;
+        z-index: 5;
+        position: fixed;
+        left: 50%;
+        transform: translateX(-50%);
+        bottom: max(20px, env(safe-area-inset-bottom));
+        width: min(92%, 460px);
+        border-radius: 13px;
+        padding: 14px 18px;
+        font-size: 16px;
+        box-shadow: 0 6px 22px #151e1c25;
+        text-align: center;
+      }
+      #wait {
+        bottom: 42%;
+        padding: 22px;
+      }
+      #wait:before {
+        content: "";
+        display: block;
+        border: 3px solid #ffffff50;
+        border-top-color: white;
+        margin: 0 auto 13px;
+        border-radius: 50%;
+        height: 22px;
+        width: 22px;
+        animation: spin 1s linear infinite;
+      }
+      #problem {
+        color: #993019;
+        font-size: 16px;
+        margin-top: 12px;
+      }
+      #offline {
+        margin: 8px 0 16px;
+        background: #f6e5d6;
+        padding: 14px;
+        border-radius: 11px;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      [hidden] {
+        display: none !important;
+      }
+      @media (min-width: 950px) {
+        main {
+          width: min(94vw, 1120px);
+          display: grid;
+          grid-template-columns: 1.06fr 1fr;
+          gap: 20px 46px;
+          padding-top: 44px;
+        }
+        header,
+        #offline {
+          grid-column: 1/-1;
+        }
+        section {
+          min-width: 0;
+        }
+        header {
+          padding-bottom: 18px;
+          border-bottom: 1px solid var(--rule);
+          margin-bottom: 0;
+        }
+        .heading {
+          margin-top: -6px;
+        }
+        #schedule {
+          margin-top: 12px;
+        }
+        .caption {
+          margin-bottom: 10px;
+        }
+        #grid {
+          gap: 7px;
+        }
+      }
+      .edit-btn {
+        width: 100%;
+        margin-top: 9px;
+        font-weight: 600;
+        min-height: 44px;
+        background: #e6eee8;
+        border-radius: 12px;
+      }
+      .edit-btn svg {
+        width: 20px;
+        height: 20px;
+      }
+      #manage {
+        font-size: 15px;
+        margin: 6px auto 0;
+        display: flex;
+      }
+      #schedule {
+        margin-top: 0;
+      }
+      #studio {
+        position: fixed;
+        inset: 0;
+        z-index: 10;
+        width: 100%;
+        height: 100%;
+        background: var(--bg);
+        display: grid;
+        place-items: center;
+      }
+      #studio iframe {
+        width: 100%;
+        height: 100%;
+        border: 0;
+        position: absolute;
+        inset: 0;
+        background: var(--bg);
+      }
+      #studio.waiting iframe {
+        visibility: hidden;
+      }
+      #studio #opening {
+        display: none;
+      }
+      #studio.waiting #opening {
+        display: grid;
+        gap: 12px;
+        text-align: center;
+      }
+      #studio.waiting #opening button {
+        margin: auto;
+      }
+      body:has(#studio:not([hidden])) {
+        overflow: hidden;
+      }
+      #customTools {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        margin-top: 8px;
+      }
+      #customTools a {
+        font-size: 14px;
+        color: var(--muted);
+      }
+    </style>
+  </head>
+  <body>
+    <svg style="display: none" aria-hidden="true">
+      <symbol id="plus" viewBox="0 0 24 24">
+        <path d="M12 3v18M3 12h18" />
+      </symbol>
+      <symbol id="cross" viewBox="0 0 24 24">
+        <path d="M5 5l14 14m0-14L5 19" />
+      </symbol>
+    </svg>
+    <main id="main">
+      <header>
+        <h1>Mi marco</h1>
+        <button id="gear" aria-label="Ajustes">
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M10 2h4l.6 2.5 2 .9 2.2-1.3 2.8 3-1.3 2.1.7 1.8 2 .5v3l-2.4.6-.9 1.9 1.3 2-2.9 2.7-2.2-1.3-1.9.7-.5 2.2h-3.4l-.5-2.5-2-.9L5.5 21l-2.7-2.8L4 16l-.8-1.9L1 13.6v-3.4l2.4-.5.9-2-1.2-2.1 2.8-2.7L8 4.2l1.5-.5Z"
+              transform="translate(.5 .1) scale(.96)"
+            />
+            <circle cx="12" cy="12" r="3.7" />
+          </svg>
+        </button>
+      </header>
+      <div id="offline" role="alert" hidden>
+        Comprueba que el iPhone y el marco estén en la misma red wifi.
+        <button id="retry">Volver a conectar</button>
+      </div>
+      <section aria-label="Foto actual">
+        <div class="photo">
+          <div class="blank">
+            <svg viewBox="0 0 24 24">
+              <rect x="2" y="4" width="20" height="16" rx="2" />
+              <circle cx="8" cy="9" r="2" />
+              <path d="m3 17 4-4 3 3 5-6 7 7" /></svg
+            ><span id="intro">Conectando con el marco…</span>
+          </div>
+          <img id="current" alt="Foto en el marco" hidden />
+        </div>
+        <div class="row caption">
+          <span id="state" class="off">Conectando</span
+          ><button id="next">
+            Siguiente <svg viewBox="0 0 24 24"><path d="m8 4 8 8-8 8" /></svg>
+          </button>
+        </div>
+        <button class="primary" id="add">
+          <svg><use href="#plus" /></svg>Añadir fotos
+        </button>
+        <button class="edit-btn" id="edit">
+          <svg viewBox="0 0 24 24">
+            <path d="M4 5h4m4 0h8M4 12h10m4 0h2M4 19h2m4 0h10" />
+            <circle cx="10" cy="5" r="2" />
+            <circle cx="16" cy="12" r="2" />
+            <circle cx="8" cy="19" r="2" />
+          </svg>
+          Editar foto y color
+        </button>
+        <input id="picker" hidden type="file" accept="image/*" multiple />
+      </section>
+      <section aria-label="Álbumes">
+        <div class="heading">
+          <h2>Álbumes</h2>
+          <button id="new">
+            <svg><use href="#plus" /></svg>Nuevo
+          </button>
+        </div>
+        <nav id="tabs" aria-label="Elegir álbum"></nav>
+        <div id="grid"></div>
+        <button id="manage">Gestionar álbumes</button>
+        <button id="schedule">
+          <svg viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 6v6l4 2" /></svg
+          ><span id="when">Elegir rotación</span>
+        </button>
+      </section>
+    </main>
+    <div id="studio" hidden>
+      <div id="opening">
+        <span id="openingText">Abriendo las herramientas…</span
+        ><button id="exitStudio">Volver a Mi marco</button>
+      </div>
+    </div>
+    <dialog id="sheet" aria-labelledby="title">
+      <div class="row">
+        <h2 id="title"></h2>
+        <button class="close" aria-label="Cerrar">
+          <svg><use href="#cross" /></svg>
+        </button>
+      </div>
+      <div id="body"></div>
+      <p id="problem" role="alert" hidden></p>
+    </dialog>
+    <div id="wait" role="status" hidden></div>
+    <div id="toast" role="status" hidden></div>
+    <script>
+      (()=>{var ne=[2,5,10,15,30,45,60,120,300],Ne=[[0,59],[0,23],[0,7]];function je(e,t,n,o){if(e===""||e.length>31)return null;let r=new Set;for(let a of e.split(",")){let s=a.match(/^(?:\*|(\d+)(?:-(\d+))?)(?:\/(\d+))?$/);if(!s)return null;let c,l,u=1;if(s[1]===void 0?(c=t,l=n):(c=parseInt(s[1],10),l=s[2]!==void 0?parseInt(s[2],10):c,s[2]===void 0&&s[3]!==void 0&&(l=n)),s[3]!==void 0&&(u=parseInt(s[3],10),u<=0)||c<t||l>n||c>l)return null;for(let d=c;d<=l;d+=u)r.add(d)}return o&&r.has(7)&&(r.delete(7),r.add(0)),r}function le(e){if(typeof e!="string"||e.length>=64)return null;let t=e.replace(/^[ \t]+|[ \t]+$/g,"").split(/[ \t]+/);if(t.length!==3||t.some(o=>o.length>31))return null;if(t[0]==="@every"){let[,o,r]=t;return!/^\d+$/.test(o)||!ne.includes(Number(o))||!/^\d{1,10}$/.test(r)||!Number(r)?null:{elapsedMinutes:Number(o),anchor:Number(r)}}let n=[];for(let o=0;o<3;o++){let r=je(t[o],Ne[o][0],Ne[o][1],o===2);if(!r)return null;n.push(r)}return{minute:n[0],hour:n[1],dow:n[2]}}function Ie(e){return e===60?"1 hora":e<60?`${e} minutos`:`${e/60} horas`}var ut=[[48,37,46],[178,192,192],[216,200,82],[142,69,58],null,[43,80,148],[55,80,57]],K=800*480/2;function Be(e,t,n){let o=ut[n];if(!o)throw Error("Tinta desconocida");e[t]=o[0],e[t+1]=o[1],e[t+2]=o[2],e[t+3]=255}function dt(e){if(e.length!==K)throw Error("Tama\xF1o de imagen incorrecto");let t=new Uint8ClampedArray(K*8);for(let n=0;n<K;n++)Be(t,8*n,e[n]>>4),Be(t,8*n+4,e[n]&15);return t}function ft(e,t=800){let n=t*4,o=new Uint16Array(e.length);for(let r=0;r<e.length;r+=n){let a=r+n;for(let s=r;s<a;s++)o[s]=e[s<r+4?s:s-4]+4*e[s]+e[s>=a-4?s:s+4]}for(let r=0;r<e.length;r++)e[r]=(o[r<n?r:r-n]+4*o[r]+o[r>=e.length-n?r:r+n])/36;return e}async function ue(e){if(!e||e.size>K+4096)throw Error("No hay datos del marco");let t=e.stream().pipeThrough(new DecompressionStream("gzip")).getReader(),n=new Uint8Array(K),o=0;for(;;){let{value:s,done:c}=await t.read();if(c)break;if(o+s.length>K)throw await t.cancel(),Error("Imagen demasiado grande");n.set(s,o),o+=s.length}let r=dt(n.subarray(0,o)),a=document.createElement("canvas");return a.width=800,a.height=480,a.getContext("2d").putImageData(new ImageData(ft(r),800,480),0,0),a}var de={theoretical:{black:{r:0,g:0,b:0},white:{r:255,g:255,b:255},yellow:{r:255,g:255,b:0},red:{r:255,g:0,b:0},blue:{r:0,g:0,b:255},green:{r:0,g:255,b:0}},perceived:{black:{r:2,g:2,b:2},white:{r:190,g:200,b:200},yellow:{r:205,g:202,b:0},red:{r:135,g:19,b:0},blue:{r:5,g:64,b:158},green:{r:39,g:102,b:60}}};function Fe(e){let t=[];for(let n=0;n<e;n++){let o=Math.round(n*255/(e-1));t.push([o,o,o])}return t}var mt=Fe(16),ht=.009,pt=.65,gt=1.42,ze=e=>e>.008856?116*Math.cbrt(e)-16:903.3*e;function wt(e){let t=e>8?Math.pow((e+16)/116,3):e/903.3,n=t<=.0031308?12.92*t:1.055*Math.pow(t,1/2.4)-.055;return Math.max(0,Math.min(255,Math.round(n*255)))}function yt(e,t,n,o=1){let r=[];for(let a=0;a<n;a++){let s=a/(n-1),c=o===1?s:Math.pow(s,o),l=e+c*(t-e),u=wt(l);r.push([u,u,u])}return r}function Oe({levels:e=16,blackY:t=ht,whiteY:n=pt,gamma:o=gt}={}){if(!Number.isInteger(e)||e<2||15%(e-1)!==0)throw new Error(`Unsupported number of gray levels: ${e}`);let r=yt(ze(t),ze(n),e,o),a=s=>({r:s[0],g:s[1],b:s[2]});return{mode:"grayscale",levels:e,theoretical:{grays:e===16?mt:Fe(e),black:{r:0,g:0,b:0},white:{r:255,g:255,b:255}},perceived:{grays:r,black:a(r[0]),white:a(r[r.length-1])}}}function bt(e={}){return Oe({...e,levels:16})}var an=bt(),sn=Oe({levels:4});function Ge(){return{exposure:1,saturation:1,toneMode:"contrast",contrast:1,strength:.9,shadowBoost:0,highlightCompress:1.5,midpoint:.5,colorMethod:"rgb",ditherAlgorithm:"floyd-steinberg",compressDynamicRange:!0}}var vt=800,xt=480,Mt=400;function _(e,t="2d",n=!1){let o=e.getContext(t);return o&&t==="2d"&&(o.imageSmoothingEnabled=n,n&&(o.imageSmoothingQuality="high"),o.mozImageSmoothingEnabled!==void 0&&(o.mozImageSmoothingEnabled=n),o.webkitImageSmoothingEnabled!==void 0&&(o.webkitImageSmoothingEnabled=n),o.msImageSmoothingEnabled!==void 0&&(o.msImageSmoothingEnabled=n)),o}function Ue(e){return Array.isArray(e.grays)?e.grays.map(t=>[t[0],t[1],t[2]]):[[e.black.r,e.black.g,e.black.b],[e.white.r,e.white.g,e.white.b],[e.yellow.r,e.yellow.g,e.yellow.b],[e.red.r,e.red.g,e.red.b],[0,0,0],[e.blue.r,e.blue.g,e.blue.b],[e.green.r,e.green.g,e.green.b]]}function Et(e,t,n){e=e/255,t=t/255,n=n/255,e=e>.04045?Math.pow((e+.055)/1.055,2.4):e/12.92,t=t>.04045?Math.pow((t+.055)/1.055,2.4):t/12.92,n=n>.04045?Math.pow((n+.055)/1.055,2.4):n/12.92;let o=e*.4124564+t*.3575761+n*.1804375,r=e*.2126729+t*.7151522+n*.072175,a=e*.0193339+t*.119192+n*.9503041;return[o*100,r*100,a*100]}function kt(e,t,n){e=e/95.047,t=t/100,n=n/108.883,e=e>.008856?Math.pow(e,1/3):7.787*e+16/116,t=t>.008856?Math.pow(t,1/3):7.787*t+16/116,n=n>.008856?Math.pow(n,1/3):7.787*n+16/116;let o=116*t-16,r=500*(e-t),a=200*(t-n);return[o,r,a]}function W(e,t,n){let[o,r,a]=Et(e,t,n);return kt(o,r,a)}function Ct(e,t,n){let o=(e+16)/116,r=t/500+o,a=o-n/200;return r=r>.206897?Math.pow(r,3):(r-16/116)/7.787,o=o>.206897?Math.pow(o,3):(o-16/116)/7.787,a=a>.206897?Math.pow(a,3):(a-16/116)/7.787,[r*95.047,o*100,a*108.883]}function It(e,t,n){e=e/100,t=t/100,n=n/100;let o=e*3.2404542+t*-1.5371385+n*-.4985314,r=e*-.969266+t*1.8760108+n*.041556,a=e*.0556434+t*-.2040259+n*1.0572252;return o=o>.0031308?1.055*Math.pow(o,1/2.4)-.055:12.92*o,r=r>.0031308?1.055*Math.pow(r,1/2.4)-.055:12.92*r,a=a>.0031308?1.055*Math.pow(a,1/2.4)-.055:12.92*a,[Math.max(0,Math.min(255,Math.round(o*255))),Math.max(0,Math.min(255,Math.round(r*255))),Math.max(0,Math.min(255,Math.round(a*255)))]}function St(e,t,n){let[o,r,a]=Ct(e,t,n);return It(o,r,a)}function $t(e,t){let n=e[0]-t[0],o=e[1]-t[1],r=e[2]-t[2];return Math.sqrt(n*n+o*o+r*r)}function At(e,t){if(t===1)return;let n=e.data;for(let o=0;o<n.length;o+=4)n[o]=Math.min(255,Math.round(n[o]*t)),n[o+1]=Math.min(255,Math.round(n[o+1]*t)),n[o+2]=Math.min(255,Math.round(n[o+2]*t))}function Dt(e,t){if(t===1)return;let n=e.data,o=t;for(let r=0;r<n.length;r+=4)n[r]=Math.max(0,Math.min(255,Math.round((n[r]-128)*o+128))),n[r+1]=Math.max(0,Math.min(255,Math.round((n[r+1]-128)*o+128))),n[r+2]=Math.max(0,Math.min(255,Math.round((n[r+2]-128)*o+128)))}function Lt(e,t){if(t===1)return;let n=e.data;for(let o=0;o<n.length;o+=4){let r=n[o],a=n[o+1],s=n[o+2],c=Math.max(r,a,s)/255,l=Math.min(r,a,s)/255,u=(c+l)/2;if(c===l)continue;let d=c-l,h=u>.5?d/(2-c-l):d/(c+l),f;c===r/255?f=((a/255-s/255)/d+(a<s?6:0))/6:c===a/255?f=((s/255-r/255)/d+2)/6:f=((r/255-a/255)/d+4)/6;let y=Math.max(0,Math.min(1,h*t)),b=(1-Math.abs(2*u-1))*y,g=b*(1-Math.abs(f*6%2-1)),v=u-b/2,x,m,D,H=Math.floor(f*6);H===0?[x,m,D]=[b,g,0]:H===1?[x,m,D]=[g,b,0]:H===2?[x,m,D]=[0,b,g]:H===3?[x,m,D]=[0,g,b]:H===4?[x,m,D]=[g,0,b]:[x,m,D]=[b,0,g],n[o]=Math.round((x+v)*255),n[o+1]=Math.round((m+v)*255),n[o+2]=Math.round((D+v)*255)}}function Tt(e,t,n,o,r){if(t===0)return;let a=e.data;for(let s=0;s<a.length;s+=4)for(let c=0;c<3;c++){let l=a[s+c]/255,u;if(l<=r){let d=l/r;u=Math.pow(d,1-t*n)*r}else{let d=(l-r)/(1-r);u=r+Math.pow(d,1+t*o)*(1-r)}a[s+c]=Math.round(Math.max(0,Math.min(1,u))*255)}}var We=(e,t)=>t===4&&e.length===7;function Rt(e,t,n,o){let r=1/0,a=1;for(let s=0;s<o.length;s++){if(We(o,s))continue;let[c,l,u]=o[s],d=e-c,h=t-l,f=n-u,y=d*d+h*h+f*f;y<r&&(r=y,a=s)}return a}function Pt(e,t,n,o,r){let a=1/0,s=1,c=W(e,t,n);for(let l=0;l<o.length;l++){if(We(o,l))continue;let u=$t(c,r[l]);u<a&&(a=u,s=l)}return s}function _t(e,t,n,o,r,a){return o==="lab"?Pt(e,t,n,r,a):Rt(e,t,n,r)}var qe={"floyd-steinberg":[[1,0,7/16],[-1,1,3/16],[0,1,5/16],[1,1,1/16]],stucki:[[1,0,8/42],[2,0,4/42],[-2,1,2/42],[-1,1,4/42],[0,1,8/42],[1,1,4/42],[2,1,2/42],[-2,2,1/42],[-1,2,2/42],[0,2,4/42],[1,2,2/42],[2,2,1/42]],burkes:[[1,0,8/32],[2,0,4/32],[-2,1,2/32],[-1,1,4/32],[0,1,8/32],[1,1,4/32],[2,1,2/32]],sierra:[[1,0,5/32],[2,0,3/32],[-2,1,2/32],[-1,1,4/32],[0,1,5/32],[1,1,4/32],[2,1,2/32],[-1,2,2/32],[0,2,3/32],[1,2,2/32]]},fe=e=>(e/=255,e>.04045?Math.pow((e+.055)/1.055,2.4):e/12.92),Ht=e=>(e>.0031308?1.055*Math.pow(e,.4166666666666667)-.055:12.92*e)*255;function Nt(e,t,n,o,r,a=!1){let s=e.width,c=e.height,l=e.data,u=qe[r]||qe["floyd-steinberg"],d=Math.max(...u.map(([,p])=>p)),h=Math.max(...u.map(([p])=>Math.abs(p))),f=32,y=d,b=32,g=h,v=c+f+y,x=s+b+g,m=new Uint8Array(x*v*4);function D(p,I){let w=(p%(2*I)+2*I)%(2*I);return w<I?w:2*I-1-w}function H(p,I){let w=p*s*4,E=I*x*4;m.set(l.subarray(w,w+s*4),E+b*4);for(let M=-b;M<s+g;M++){M===0&&(M=s);let A=w+D(M,s)*4,S=E+(b+M)*4;m[S]=l[A],m[S+1]=l[A+1],m[S+2]=l[A+2],m[S+3]=l[A+3]}}for(let p=-f;p<c+y;p++)H(D(p,c),f+p);let j=new Array(x*v*3).fill(0),U=t==="lab"?o.map(([p,I,w])=>W(p,I,w)):null,C=a?fe:p=>p,T=a?Ht:p=>p,R=a?1:255,q=a?o.map(([p,I,w])=>[fe(p),fe(I),fe(w)]):o;for(let p=0;p<v;p++)for(let I=0;I<x;I++){let w=(p*x+I)*4,E=(p*x+I)*3,M=Math.max(0,Math.min(R,C(m[w])+j[E])),A=Math.max(0,Math.min(R,C(m[w+1])+j[E+1])),S=Math.max(0,Math.min(R,C(m[w+2])+j[E+2])),$=_t(T(M),T(A),T(S),t,o,U),[N,xe,He]=n[$];m[w]=N,m[w+1]=xe,m[w+2]=He;let[ee,te,ot]=q[$],rt=M-ee,at=A-te,it=S-ot;for(let[st,ct,Me]of u){let Ee=I+st,ke=p+ct;if(Ee>=0&&Ee<x&&ke>=0&&ke<v){let Ce=(ke*x+Ee)*3;j[Ce]+=rt*Me,j[Ce+1]+=at*Me,j[Ce+2]+=it*Me}}}for(let p=0;p<c;p++){let I=(p+f)*x*4+b*4;l.set(m.subarray(I,I+s*4),p*s*4)}}function jt(e,t,n){let o=t.toneMode||"contrast";if(t.exposure!=null&&t.exposure!==1&&At(e,t.exposure),t.saturation!==1&&Lt(e,t.saturation),o==="contrast"?t.contrast!=null&&t.contrast!==1&&Dt(e,t.contrast):Tt(e,t.strength??.9,t.shadowBoost??0,t.highlightCompress??1.5,t.midpoint??.5),t.compressDynamicRange&&n){let r=n.black,a=n.white,[s]=W(r.r,r.g,r.b),[c]=W(a.r,a.g,a.b),l=e.data;for(let u=0;u<l.length;u+=4){let d=l[u],h=l[u+1],f=l[u+2],[y,b,g]=W(d,h,f),v=s+y/100*(c-s),[x,m,D]=St(v,b,g);l[u]=x,l[u+1]=m,l[u+2]=D}}}function Bt(e,t,n=null){let o=(t%360+360)%360;if(o%90!==0)throw new Error(`Rotation must be a multiple of 90 degrees, got ${t}`);if(o===0)return e;let r=o===90||o===270,a=r?e.height:e.width,s=r?e.width:e.height,c;n?c=n(a,s):(c=document.createElement("canvas"),c.width=a,c.height=s);let l=_(c);return l.translate(a/2,s/2),l.rotate(o*Math.PI/180),l.drawImage(e,-e.width/2,-e.height/2),c}function zt(e,t,n,o=null){let r=e.width,a=e.height,s=t/r,c=n/a,l=Math.max(s,c),u=Math.round(r*l),d=Math.round(a*l),h=!o,f;if(h&&(r>u*2||a>d*2)){let x=e,m=r,D=a;for(;m>u*2||D>d*2;){let j=Math.round(m/2),U=Math.round(D/2),C=document.createElement("canvas");C.width=j,C.height=U,_(C,"2d",!0).drawImage(x,0,0,j,U),x=C,m=j,D=U}f=document.createElement("canvas"),f.width=u,f.height=d,_(f,"2d",!0).drawImage(x,0,0,u,d)}else o?f=o(u,d):(f=document.createElement("canvas"),f.width=u,f.height=d),_(f,"2d",!0).drawImage(e,0,0,u,d);let y=Math.round((u-t)/2),b=Math.round((d-n)/2),g;return o?g=o(t,n):(g=document.createElement("canvas"),g.width=t,g.height=n),_(g).drawImage(f,y,b,t,n,0,0,t,n),g}function Ft(e,t,n,o="white",r=null){let a=e.width,s=e.height,c=Math.min(t/a,n/s),l=Math.round(a*c),u=Math.round(s*c),d=Math.round((t-l)/2),h=Math.round((n-u)/2),f;r?f=r(t,n):(f=document.createElement("canvas"),f.width=t,f.height=n);let y=_(f,"2d",!0);return y.fillStyle=o,y.fillRect(0,0,t,n),y.drawImage(e,d,h,l,u),f}function Ot(e,t,n,o=1,r=0,a=0,s="white",c=null){let l;c?l=c(t,n):(l=document.createElement("canvas"),l.width=t,l.height=n);let u=_(l,"2d",!0);u.fillStyle=s,u.fillRect(0,0,t,n);let d=Math.round(e.width*o),h=Math.round(e.height*o);return u.drawImage(e,Math.round(r),Math.round(a),d,h),l}function Ve(e,t=Mt,n=null){let o=e.width,r=e.height,a=Math.min(t/o,t/r),s=Math.round(o*a),c=Math.round(r*a),l;return n?l=n(s,c):(l=document.createElement("canvas"),l.width=s,l.height=c),_(l,"2d",!0).drawImage(e,0,0,s,c),l}function Ye(e,t,n,o=!1){if(o){let r=Math.round(e/255*15);return r<0?0:r>15?15:r}return e===0&&t===0&&n===0?0:e===255&&t===255&&n===255?1:e===255&&t===255&&n===0?2:e===255&&t===0&&n===0?3:e===0&&t===0&&n===255?5:e===0&&t===255&&n===0?6:1}async function Xe(e,t={}){let{grayscale:n=!1}=t,r=_(e).getImageData(0,0,e.width,e.height),{width:a,height:s,data:c}=r,l=new Uint8Array(s*Math.ceil(a/2)),u=0,d=n?15:1;for(let h=0;h<s;h++)for(let f=0;f<a;f+=2){let y=(h*a+f)*4,b=Ye(c[y],c[y+1],c[y+2],n),g=d;if(f+1<a){let v=(h*a+f+1)*4;g=Ye(c[v],c[v+1],c[v+2],n)}l[u++]=b<<4|g&15}{let h=new CompressionStream("gzip"),f=h.writable.getWriter();f.write(l),f.close();let y=await new Response(h.readable).arrayBuffer();return new Uint8Array(y)}}function Je(e,t={}){let{displayWidth:n=vt,displayHeight:o=xt}=t,{palette:r=de,params:a=Ge(),orientation:s=null,scaleMode:c="cover",backgroundColor:l="white",zoom:u=1,panX:d=0,panY:h=0,skipDithering:f=!1,usePerceivedOutput:y=!1,linearDither:b,verbose:g=!1,createCanvas:v=null}=t,x=e.data&&e.width&&e.height,m;v?m=v(e.width,e.height):(m=document.createElement("canvas"),m.width=e.width,m.height=e.height);let D=_(m);x?D.putImageData(e,0,0):D.drawImage(e,0,0);let H=n>o,U=H!==(s===null?H:s!=="portrait");if(U&&([n,o]=[o,n],g&&console.log(`  ${s} mode on ${H?"landscape":"portrait"} panel: processing at ${n}x${o}`)),g){console.log(`  Original size: ${m.width}x${m.height}`),console.log("  Processing parameters:"),console.log(`    Exposure: ${a.exposure??1}`),console.log(`    Saturation: ${a.saturation??1}`),console.log(`    Tone mode: ${a.toneMode||"contrast"}`),a.toneMode==="scurve"?(console.log(`    S-curve strength: ${a.strength??.9}`),console.log(`    S-curve shadow boost: ${a.shadowBoost??0}`),console.log(`    S-curve highlight compress: ${a.highlightCompress??1.5}`),console.log(`    S-curve midpoint: ${a.midpoint??.5}`)):console.log(`    Contrast: ${a.contrast??1}`),console.log(`    Color method: ${a.colorMethod||"rgb"}`),console.log(`    Dither algorithm: ${a.ditherAlgorithm||"floyd-steinberg"}`),console.log(`    Compress dynamic range: ${a.compressDynamicRange??!1}`);let w=H?"landscape":"portrait",E=s||w;console.log(`    Orientation: ${E}${E===w?" (native)":""}`),console.log(`    Scale mode: ${c}`),(c==="fit"||c==="custom")&&console.log(`    Background color: ${l}`),c==="custom"&&console.log(`    Zoom: ${u}, Pan: (${d}, ${h})`)}let C=n,T=o,R=null;if(c==="fit"||c==="custom"){let w=r.theoretical[l]||r.theoretical.black,E=`rgb(${w.r},${w.g},${w.b})`,M=$=>c==="fit"?Ft(m,C,T,$,v):Ot(m,C,T,u,d,h,$,v);g&&console.log(c==="fit"?`  Resizing to fit ${C}x${T} (letterbox)`:`  Custom scale: zoom=${u}, pan=(${d},${h}) \u2192 ${C}x${T}`);let A=M("rgba(0,0,0,0)"),S=_(A).getImageData(0,0,C,T);R=new Uint8Array(C*T);for(let $=0;$<R.length;$++)R[$]=S.data[$*4+3]===0?1:0;m=M(E)}else(m.width!==C||m.height!==T)&&(g&&console.log(`  Resizing to cover ${C}x${T} (crop)`),m=zt(m,C,T,v));let q;v?q=v(m.width,m.height):(q=document.createElement("canvas"),q.width=m.width,q.height=m.height),_(q,"2d",!0).drawImage(m,0,0);let p=_(m).getImageData(0,0,m.width,m.height);if(g&&console.log(`  Applying tone mapping (${a.toneMode||"contrast"})`),g&&a.compressDynamicRange){let[w]=W(r.perceived.black.r,r.perceived.black.g,r.perceived.black.b),[E]=W(r.perceived.white.r,r.perceived.white.g,r.perceived.white.b);console.log(`  Compressing dynamic range to L* ${Math.round(w)}-${Math.round(E)}`)}let I={...a,measuredPalette:r.perceived};if(jt(p,I,r.perceived),R){let w=T,E=-1,M=C,A=-1;for(let S=0;S<R.length;S++)if(!R[S]){let $=Math.floor(S/C),N=S%C;$<w&&(w=$),$>E&&(E=$),N<M&&(M=N),N>A&&(A=N)}if(w<=E&&M<=A)for(let S=0;S<R.length;S++){if(!R[S])continue;let $=Math.floor(S/C),N=S%C,xe=N<M?Math.min(A,M+(M-N-1)):N>A?Math.max(M,A-(N-A-1)):N,ee=(($<w?Math.min(E,w+(w-$-1)):$>E?Math.max(w,E-($-E-1)):$)*C+xe)*4,te=S*4;p.data[te]=p.data[ee],p.data[te+1]=p.data[ee+1],p.data[te+2]=p.data[ee+2]}}if(!f){let w=y?r.perceived:r.theoretical,E=Ue(w),M=Ue(r.perceived),A=b!==void 0?b:r?.mode==="grayscale";g&&console.log(`  Applying ${a.ditherAlgorithm||"floyd-steinberg"} dithering`+(A?" (linear light)":"")),Nt(p,a.colorMethod||"rgb",E,M,a.ditherAlgorithm||"floyd-steinberg",A)}if(R){let w=y?r.perceived:r.theoretical,E=w[l]||w.black;for(let M=0;M<R.length;M++)R[M]&&(p.data[M*4]=E.r,p.data[M*4+1]=E.g,p.data[M*4+2]=E.b)}return _(m).putImageData(p,0,0),U&&(m=Bt(m,90,v),g&&console.log(`  Rotated output 90\xB0 CW to native layout (${m.width}x${m.height})`)),{canvas:m,originalCanvas:q}}function Ke(e,t){let o=`${e.replace(/\.[^/.]+$/,"")}:${t}`,r=2166136261;for(let a=0;a<o.length;a++)r^=o.charCodeAt(a),r=Math.imul(r,16777619);return(r>>>0).toString(16).padStart(8,"0")+t.toString(36).slice(-4)}var i=e=>document.getElementById(e),z=i("sheet"),he=i("grid"),O=encodeURIComponent,V=e=>e==="Default"?"General":e==="Downloads"?"Descargas":e,P=[],L,X,G="",Se=0,Qe,Y=!1,me,Te=!1,Gt=e=>new Promise(t=>setTimeout(t,e));function F(e,t,n=""){let o=document.createElement(e);return o.textContent=t,o.className=n,o}async function k(e,t,n,o=!1){let r={cache:"no-store",method:n??(t===void 0?"GET":"POST")};t instanceof FormData?r.body=t:t!==void 0&&(r.body=JSON.stringify(t),r.headers={"Content-Type":"application/json"});let a=new AbortController;r.signal=a.signal;let s=setTimeout(()=>a.abort(),e==="display"||e==="rotate"||e.startsWith("upload")?1e5:16e3);try{let c=await fetch("/api/"+e,r);if(o&&c.status===404)return null;if(o&&c.status===503)throw Object.assign(Error("El marco se est\xE1 actualizando."),{busy:!0});if(!c.ok)throw new Error(c.status===503?"El marco est\xE1 ocupado. Espera a que termine.":c.status===401?"Abre el panel avanzado para identificarte.":"No se complet\xF3 el cambio. Comprueba el marco y vuelve a intentarlo.");return o?await c.blob():await c.json()}catch(c){throw c instanceof TypeError||c.name==="AbortError"?Error("Se ha perdido la conexi\xF3n. Comprueba el wifi y vuelve a abrir el marco."):c}finally{clearTimeout(s)}}function ie(e){clearTimeout(Qe),i("toast").hidden=!1,i("toast").textContent=e,Qe=setTimeout(()=>i("toast").hidden=!0,4100)}function J(e){z.open?(i("problem").textContent=e,i("problem").hidden=!1):ie(e)}function we(){Y||(z.close(),i("body").replaceChildren())}function ye(e,t){i("title").textContent=e,i("body").innerHTML=t,i("problem").hidden=!0,i("toast").hidden=!0,z.open||z.showModal(),z.scrollTop=0}document.querySelector(".close").onclick=we;z.addEventListener("cancel",e=>{e.preventDefault(),we()});function ge(e){i("wait").textContent=e}async function se(e,t){if(Y)return;Y=!0,i("problem").hidden=!0,i("toast").hidden=!0;let n=z.open;(n?z:document.body).append(i("wait")),ge(e),i("wait").hidden=!1,i("main").inert=!0,i("body").inert=!0,document.querySelector(".close").disabled=!0;let o=!1;try{await t(),o=!0}catch(r){J(r.message)}finally{Y=!1,i("main").inert=!1,i("body").inert=!1,document.querySelector(".close").disabled=!1,i("wait").hidden=!0,document.body.append(i("wait"))}return o&&n&&we(),o}function oe(){let e=L?.rotate_schedules;if(e?.length!==1||e[0].source!=="storage"||e[0].cron?.length!==1)return null;let t=e[0].cron[0].match(/^(\d+) (\d+) \*$/);return t?t[2].padStart(2,"0")+":"+t[1].padStart(2,"0"):null}function Le(){let e=L?.rotate_schedules,t=e?.[0];if(e?.length!==1||t.source!=="storage"||t.cron?.length!==1)return null;let n=le(t.cron[0]);return n?.elapsedMinutes?{minutes:n.elapsedMinutes,anchor:n.anchor}:null}var Ze,et,$e=0;function be(){let e=Le();if(i("when").textContent=L.auto_rotate?e?"Cada "+Ie(e.minutes):oe()?"Cada d\xEDa a las "+oe():"Rotaci\xF3n programada":"Foto fija",clearTimeout(Ze),L.auto_rotate&&e){let t=e.minutes*6e4,n=e.anchor*1e3,o=n+Math.max(1,Math.floor((Date.now()-n)/t)+1)*t;Ze=setTimeout(()=>{be(),!document.hidden&&Te&&!Y&&!pe&&i("studio").hidden&&Z().catch(()=>{})},Math.min(864e5,o-Date.now()+26e3))}}async function Z(){let e=++$e;clearTimeout(et);let t=null;try{window.DecompressionStream&&(t=await ue(await k("current-epd",void 0,"GET",!0)))}catch(a){if(e!==$e)return;if(a.busy){i("state").textContent="Actualizando\u2026",i("state").classList.remove("off"),et=setTimeout(()=>{!document.hidden&&i("studio").hidden&&Z().catch(()=>{})},3200);return}}let n=t?null:await k("current_image?t="+Date.now(),void 0,"GET",!0);if(e!==$e)return;me&&URL.revokeObjectURL(me);let o=!!t||!!n?.type.startsWith("image/"),r=t||new Image;t?(r.setAttribute("role","img"),r.setAttribute("aria-label","Foto en el marco, simulaci\xF3n de tinta electr\xF3nica")):o&&(me=URL.createObjectURL(n),r.alt="Miniatura de la foto",r.src=me),r.hidden=!o,r.id="current",i("current").replaceWith(r),i("intro").textContent=n?"Vista previa no disponible":"Elige tu primera foto",i("state").textContent=t?"En el marco":o?"Miniatura":"Marco conectado",i("state").classList.remove("off")}var Q=new Map,Ae=!1,Re=new IntersectionObserver(e=>{for(let t of e){let n=t.target;t.isIntersecting&&n.isConnected?Q.set(n,n.showInk):Q.delete(n)}Ut()},{rootMargin:"80px"});async function Ut(){if(!Ae){Ae=!0;try{for(;Q.size;){let[e,t]=Q.entries().next().value;Q.delete(e),Re.unobserve(e),e.isConnected&&await t()}}finally{Ae=!1}}}function qt(e,t){let n=F("button","","tile"),o="Foto "+(t+1)+" de "+V(e.album);n.setAttribute("aria-label",o);let r=u=>"image?filepath="+O(e.album+"/"+u),a=window.DecompressionStream&&/\.epdgz$/i.test(e.filename),s=e.thumbnail?"/api/"+r(e.thumbnail):"",c,l=async()=>a?(c||(c=k(r(e.filename),void 0,"GET",!0).then(u=>ue(u)).catch(()=>null)),c):null;n.showInk=async()=>{let u=await l();if(n.isConnected){if(u){let d=document.createElement("canvas");d.width=320,d.height=192;let h=d.getContext("2d");h.imageSmoothingQuality="high",h.drawImage(u,0,0,320,192),n.replaceChildren(d)}else if(s){let d=new Image;d.alt=o,d.src=s,n.replaceChildren(d)}else n.textContent="Sin miniatura";c=null}},n.onclick=()=>Wt(e,s,l),he.append(n),Re.observe(n)}async function Pe(){P=await k("albums");let e=t=>t.name==="Familia"?-2:t.name==="Viajes"?-1:t.name==="Default"?1:0;P.sort((t,n)=>e(t)-e(n)||t.name.localeCompare(n.name,"es")),P.some(t=>t.name===G)||(G=P[0]?.name||"Default"),Yt()}function Yt(){i("tabs").replaceChildren();for(let e of P){let t=F("button",V(e.name));t.setAttribute("aria-pressed",String(G===e.name)),t.onclick=()=>ce(e.name).catch(n=>J(n.message)),i("tabs").append(t)}}async function ce(e,t,n=!1){G=e;let o=++Se;Re.disconnect(),Q.clear();for(let[a,s]of[...i("tabs").children].entries()){let c=P[a]?.name===e;if(s.setAttribute("aria-pressed",String(c)),c){let l=i("tabs");(s.offsetLeft-l.offsetLeft<l.scrollLeft||s.offsetLeft-l.offsetLeft+s.offsetWidth>l.scrollLeft+l.clientWidth)&&(l.scrollLeft=s.offsetLeft-l.offsetLeft)}}he.replaceChildren(F("div","Cargando fotos\u2026","empty"));let r=await k("images?album="+O(e));if(o===Se){if(n&&!r.length){let a=P.find(s=>s.name==="Default");if(a&&e!==a.name&&(await k("images?album=Default")).length&&o===Se)return ce(a.name)}if(he.replaceChildren(),!r.length){let a=F("div","","empty");a.append(F("strong","Este \xE1lbum est\xE1 vac\xEDo."),F("span","Pulsa \xABA\xF1adir fotos\xBB para empezar.")),he.append(a);return}t&&r.sort((a,s)=>+(s.filename===t)-+(a.filename===t));for(let[a,s]of r.entries())qt({...s,album:e},a)}}function De(e){Te=e,i("offline").hidden=e;for(let t of["add","new","gear","next","schedule","edit","manage"])i(t).disabled=!e;e||(i("state").classList.add("off"),i("state").textContent="Sin conexi\xF3n",i("intro").textContent="Marco sin conexi\xF3n")}var pe=!1;async function ve(){if(pe||Y||z.open||!i("studio").hidden)return;pe=!0;let e=!G;Te||(De(!1),i("offline").hidden=!0,i("state").textContent="Conectando",i("intro").textContent="Conectando con el marco\u2026");try{X=await k("system-info"),L=await k("config"),L.wifi_mode==="hotspot"&&await k("time",{timestamp:Math.floor(Date.now()/1e3)}),await Pe(),be(),await Z(),await ce(G,null,e),De(!0)}catch{De(!1)}finally{pe=!1}}i("retry").onclick=ve;function Wt(e,t,n){ye("Tu foto",'<img id="large" class="preview" alt="Vista previa"><button class="primary" id="display">Mostrar ahora</button><button class="secondary" id="pin">Dejar como foto fija</button><p style="margin-top:12px">Una foto fija pausa los cambios autom\xE1ticos. Puedes reanudarlos en Ajustes.</p>');let o=i("large");o.alt="Preparando la vista previa\u2026",n().then(a=>{o.isConnected&&(a?(a.id="large",a.className="preview",a.setAttribute("role","img"),a.setAttribute("aria-label","Simulaci\xF3n de tinta electr\xF3nica"),o.replaceWith(a)):t?(o.src=t,o.alt="Miniatura",o.after(F("p","Miniatura sin simulaci\xF3n de tinta."))):o.hidden=!0)});let r=async a=>{await se("Actualizando la pantalla\u2026 Puede tardar medio minuto.",async()=>{if(await k("display",{filepath:e.album+"/"+e.filename}),a&&(await k("config",{auto_rotate:!1}),L=await k("config"),be(),L.auto_rotate))throw Error("La foto se muestra, pero la rotaci\xF3n sigue activa.");await Z()})&&ie(a?"Foto fija en el marco.":"Ya est\xE1 en el marco.")};i("display").onclick=()=>r(!1),i("pin").onclick=()=>r(!0)}i("next").onclick=async()=>{await se("Buscando la siguiente foto\u2026",async()=>{if(!P.some(n=>n.enabled))throw Error("Elige al menos un \xE1lbum en Ajustes.");if(L.rotate_schedules?.some(n=>n.source!=="storage"))throw Error("Revisa la fuente en el panel avanzado.");let t=!1;for(let n of P.filter(o=>o.enabled))if((await k("images?album="+O(n.name))).length){t=!0;break}if(!t)throw Error("A\xF1ade fotos a los \xE1lbumes seleccionados para la rotaci\xF3n.");ge("Cambiando de foto\u2026 La pantalla parpadear\xE1."),await k("rotate",{}),await Z()})};i("new").onclick=()=>{ye("Nuevo \xE1lbum",'<form id="create"><label for="name">Nombre del \xE1lbum</label><input id="name" type="text" placeholder="Vacaciones" maxlength="36" required autocomplete="off"><label class="tick"><input id="include" type="checkbox" checked> Incluir en la rotaci\xF3n</label><button class="primary">Crear \xE1lbum</button></form>'),i("name").focus(),i("create").onsubmit=async e=>{e.preventDefault();let t=i("name").value.trim().normalize("NFC"),n=i("include").checked;if(!t||t.startsWith(".")||t.includes("..")||/[\\/]/.test(t)||O(t).length>82)return J("Elige un nombre m\xE1s corto y sin barras.");if(P.some(r=>[r.name,V(r.name)].some(a=>a.toLowerCase()===t.toLowerCase())))return J("Ya hay un \xE1lbum con ese nombre.");await se("Creando \xE1lbum\u2026",async()=>{if(await k("albums",{name:t}),await k("albums/enabled?name="+O(t),{enabled:n},"PUT"),await Pe(),!P.some(r=>r.name===t&&r.enabled===n))throw Error("No se pudo confirmar el \xE1lbum.");await ce(t)})&&ie("\xC1lbum creado.")}};function Vt(){let e=Le(),t=!oe()&&!e&&!!L.rotate_schedules?.length;ye("Ajustes",'<form id="prefs"><label class="tick"><input type="checkbox" id="auto"> Cambiar de foto autom\xE1ticamente</label><div id="clock"><label for="frequency">Frecuencia</label><select id="frequency"><option value="day">Cada d\xEDa a una hora</option><option value="interval">Cada cierto tiempo</option></select><div id="byDay"><label for="at">Hora en Madrid</label><input id="at" type="time" required></div><div id="byInterval" hidden><label for="minutes">Cambiar cada</label><select id="minutes"></select><p id="cadence"></p></div><label class="tick" id="randomOrder"><input id="shuffle" type="checkbox"> Orden aleatorio</label></div><div class="divide"><h3>\xC1lbumes del marco</h3><p>Elige las fotos que ir\xE1n apareciendo.</p></div><div id="choices"></div><p id="custom"></p><button class="primary">Guardar cambios</button></form><div class="divide"><p id="free"></p><div id="customTools"><button id="settingsAll">Todos los ajustes</button><button id="colors">Color y procesamiento</button><a href="/original">Interfaz original en ingl\xE9s</a></div></div>'),i("settingsAll").onclick=()=>ae("ajustes"),i("colors").onclick=()=>ae("ajustes",null,!0),i("auto").checked=L.auto_rotate,i("at").value=oe()||"09:00",i("shuffle").checked=L.rotate_schedules?.[0]?.order!=="sequential",t&&i("frequency").add(new Option("Mantener horario avanzado","keep")),i("frequency").value=t?"keep":e?"interval":"day";for(let n of ne)i("minutes").add(new Option(Ie(n),String(n)));i("minutes").value=String(e?.minutes??60),i("auto").onchange=i("frequency").onchange=i("minutes").onchange=()=>{let n=i("auto").checked,o=i("frequency").value;i("clock").hidden=!n,i("byDay").hidden=i("at").disabled=!n||o!=="day",i("byInterval").hidden=i("minutes").disabled=!n||o!=="interval",i("randomOrder").hidden=o==="keep",i("cadence").textContent=+i("minutes").value<30?"La pantalla parpadea en cada cambio. Reserva los intervalos cortos para pruebas.":"El marco cambia de foto aunque cierres Safari.",i("custom").textContent=t&&n&&o!=="keep"?"Se sustituir\xE1 el horario avanzado al guardar.":""},i("auto").onchange();for(let n of P){let o=F("label","","tick"),r=document.createElement("input");r.type="checkbox",r.checked=n.enabled,r.value=n.name,o.append(r,document.createTextNode(V(n.name))),i("choices").append(o)}i("free").textContent=((X.storage_total-X.storage_used)/1048576).toFixed(1).replace(".",",")+" MB disponibles en el marco",i("prefs").onsubmit=async n=>{n.preventDefault();let o=[...i("choices").querySelectorAll("input:checked")].map(f=>f.value),r=i("auto").checked,[a,s]=i("at").value.split(":").map(Number),c=i("shuffle").checked?"random":"sequential",l=i("at").value,u=i("frequency").value,d=+i("minutes").value;if(r&&!o.length&&u!=="keep")return J("Elige al menos un \xE1lbum para la rotaci\xF3n.");await se("Guardando ajustes\u2026",async()=>{let f=s+" "+a+" *";if(r&&u==="interval"){if(!ne.includes(d))throw Error("Elige el intervalo.");let g=L.auto_rotate&&e?.minutes===d?e.anchor:(await k("time")).timestamp;if(!Number.isSafeInteger(g)||g<1577836800||g>9999999999)throw Error("Sincroniza la hora del marco antes de guardar.");f="@every "+d+" "+g}for(let b of P)b.enabled!==o.includes(b.name)&&await k("albums/enabled?name="+O(b.name),{enabled:o.includes(b.name)},"PUT");let y={auto_rotate:r};if(r&&u!=="keep"&&Object.assign(y,{...u==="day"?{timezone:"CET-1CEST,M3.5.0,M10.5.0/3"}:{},rotate_schedules:[{id:t?"":L.rotate_schedules?.[0]?.id||"",cron:[f],source:"storage",order:c}]}),await k("config",y),L=await k("config"),await Pe(),be(),L.auto_rotate!==r||r&&u==="day"&&oe()!==l||r&&u==="interval"&&(Le()?.minutes!==d||L.rotate_schedules[0].cron[0]!==f)||r&&u!=="keep"&&L.rotate_schedules[0]?.order!==c||P.some(b=>b.enabled!==o.includes(b.name)))throw Error("No se han confirmado todos los cambios. Revisa los ajustes.")})&&ie("Ajustes guardados.")}}i("gear").onclick=i("schedule").onclick=Vt;async function Xt(e,t,n,o){let r=URL.createObjectURL(e),a=new Image;try{a.src=r,await a.decode();let s=a.naturalWidth,c=a.naturalHeight,l=(n==="cover"?Math.max:Math.min)(800/s,480/c),u=800-s*l,d=480-c*l,h=t.getContext("2d");h.fillStyle="#fff",h.fillRect(0,0,800,480),h.imageSmoothingQuality="high",h.drawImage(a,u*(u<0?o:.5),d*(d<0?o:.5),s*l,c*l)}catch{throw Error("No se pudo leer la foto. Prueba con una copia en formato JPEG.")}finally{URL.revokeObjectURL(r)}}async function tt(e,t,n,o){let r=document.createElement("canvas");r.width=800,r.height=480,await Xt(e,r,t,n);let{canvas:a}=Je(r,{displayWidth:800,displayHeight:480,...o,orientation:"landscape",usePerceivedOutput:!1}),s=await Xe(a,{grayscale:!1}),c=await new Promise(l=>Ve(r,400).toBlob(l,"image/jpeg",.85));if(!c)throw Error("No se ha podido crear la miniatura.");return{epd:s,thumb:c}}async function Jt(e,t,{epd:n,thumb:o}){if(X=await k("system-info"),X.storage_total-X.storage_used<n.byteLength+o.size+98304)throw Error("Falta espacio. Puedes liberar espacio desde Ajustes en el panel avanzado.");let r=Ke(e.name,Date.now()),a=r+".epdgz",s=new FormData;if(s.append("image",new Blob([n],{type:"application/gzip"}),a),s.append("thumbnail",o,r+".jpg"),!(await k("upload?album="+O(t),s)).filepath?.endsWith("/"+t+"/"+a))throw Error("No se pudo confirmar la copia. Revisa el \xE1lbum.");return a}i("add").onclick=()=>{if(!window.CompressionStream||!window.DecompressionStream)return J("Actualiza Safari para poder guardar fotos en el marco.");i("picker").click()};i("picker").onchange=()=>{let e=[...i("picker").files];if(i("picker").value="",!e.length)return;let t=e.length>1;if(ye(t?"A\xF1adir "+e.length+" fotos":"A\xF1adir foto",'<canvas width="800" height="480" class="preview" id="sample"></canvas><p id="first"></p><form id="upload"><label for="destination">\xC1lbum</label><select id="destination"></select><label for="crop">Encuadre</label><select id="crop"><option value="fit">Foto entera</option><option value="cover">Rellenar el marco</option></select><div id="position" hidden><label for="offset">Ajustar el recorte</label><input id="offset" type="range" min="0" max="100" value="50"></div><label class="tick"><input id="now" type="checkbox"> <span id="prompt"></span></label><button id="savePhotos" class="primary">Guardar en el marco</button></form>'),!t){let d=F("button","Editar luz, color y recorte","edit-btn");d.id="editFile",d.type="button",d.onclick=()=>{G=i("destination").value,ae("editar",e[0])},i("sample").after(d)}i("now").checked=i("current").hidden,i("prompt").textContent=t?"Mostrar la primera ahora":"Mostrar ahora",i("first").textContent=t?"Primera foto en tinta electr\xF3nica. Se usar\xE1 el mismo encuadre para todas.":"Simulaci\xF3n de tinta electr\xF3nica. El color var\xEDa con la luz.";for(let d of P)i("destination").add(new Option(V(d.name),d.name,!1,d.name===G));let n=i("sample"),o=i("crop"),r=i("offset"),a=0,s,c,l=async()=>{let d=await k("settings/processing"),h=await k("settings/palette");return{params:d,palette:{...de,perceived:h}}};async function u(){i("position").hidden=o.value!=="cover";let d=++a,h=i("savePhotos");s=null,h.disabled=!0,h.textContent="Preparando vista previa\u2026";try{c??=await l();let f=await tt(e[0],o.value,r.value/100,c),y=await ue(new Blob([f.epd]));d===a&&n.isConnected&&(n.getContext("2d").drawImage(y,0,0),s=f,i("problem").hidden=!0,h.textContent="Guardar en el marco",h.disabled=!1)}catch(f){d===a&&n.isConnected&&(h.textContent="Vista previa no disponible",J(f.message))}}o.onchange=r.onchange=u,u(),i("upload").onsubmit=async d=>{if(d.preventDefault(),!s)return;let h=i("destination").value,f=i("now").checked,y=[];await se("Preparando fotos\u2026",async()=>{try{for(let v of e)ge("Guardando foto "+(y.length+1)+" de "+e.length+"\u2026"),await Gt(35),y.push(await Jt(v,h,v===e[0]?s:await tt(v,o.value,r.value/100,c)));let g=await k("images?album="+O(h));if(!y.every(v=>g.some(x=>x.filename===v&&x.thumbnail)))throw Error("No se han podido comprobar todas las fotos.");f&&(ge("Actualizando la pantalla\u2026 Puede tardar medio minuto."),await k("display",{filepath:h+"/"+y[0]}),await Z()),X=await k("system-info")}catch(g){throw y.length?(i("upload").hidden=!0,Error("Fotos guardadas en \xAB"+V(h)+"\xBB antes del error: "+y.length+". "+g.message+" Cierra esta ventana y revisa el \xE1lbum.")):g}finally{y.length&&await ce(h,y[0])}})&&ie((t?"Fotos guardadas en \xAB":"Foto guardada en \xAB")+V(h)+"\xBB.")}};var _e,B,re;function nt(){B&&(clearTimeout(_e),B.remove(),B=null,re=null,i("main").inert=!1,i("studio").hidden=!0,ve())}function ae(e,t=null,n=!1){if(B||Y)return;we(),re=t;let o=i("studio");o.hidden=!1,o.classList.add("waiting"),i("main").inert=!0,i("openingText").textContent="Abriendo las herramientas\u2026",B=document.createElement("iframe"),B.title="Herramientas de Mi marco",B.src="/original?es=1&vista="+e+"&album="+O(G)+(n?"&color=1":""),o.append(B),_e=setTimeout(()=>{i("openingText").textContent="El marco est\xE1 tardando en responder. Comprueba el wifi."},18e3)}i("edit").onclick=()=>ae("editar");i("manage").onclick=()=>ae("albumes");i("exitStudio").onclick=nt;window.addEventListener("message",e=>{!B||e.source!==B.contentWindow||e.origin!==location.origin||(e.data?.kind==="marco-back"?nt():e.data?.kind==="marco-ready"&&(clearTimeout(_e),i("studio").classList.remove("waiting"),re&&(B.contentWindow.postMessage({kind:"marco-file",file:re},location.origin),re=null)))});document.addEventListener("visibilitychange",()=>{!document.hidden&&!z.open&&!Y&&!i("picker").files.length&&ve()});ve();})();
+
+    </script>
+  </body>
+</html>
+
+<!-- epaper-image-convert
+MIT License
+
+Copyright (c) 2026 Wei-Ning Huang
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+-->

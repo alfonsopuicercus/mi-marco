@@ -1,0 +1,87 @@
+# ESP32-S3 Configuration
+CONFIG_IDF_TARGET="esp32s3"
+
+# Flash Configuration
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_ESPTOOLPY_FLASHSIZE="16MB"
+CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
+
+# WiFi Configuration
+CONFIG_ESP_WIFI_SSID=""
+CONFIG_ESP_WIFI_PASSWORD=""
+CONFIG_ESP_MAXIMUM_RETRY=5
+
+# HTTP Server Configuration
+CONFIG_HTTPD_MAX_REQ_HDR_LEN=1024
+CONFIG_HTTPD_MAX_URI_LEN=512
+
+# PSRAM Configuration
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y
+CONFIG_SPIRAM_USE_MALLOC=y
+
+# Partition Table
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+
+# OTA rollback: the bootloader boots an update as pending verify and goes back
+# to the previous firmware if it resets before ota_manager_init() marks it
+# valid. Only frames flashed with this bootloader get it -- OTA never replaces
+# the bootloader -- so ota_manager also rolls back in software.
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+
+# SD Card Configuration
+CONFIG_FATFS_LFN_HEAP=y
+CONFIG_FATFS_MAX_LFN=255
+
+# FreeRTOS
+CONFIG_FREERTOS_HZ=1000
+
+# Main task stack size: scheduled wakes do their HTTPS here (#179)
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
+
+# Component config
+CONFIG_LWIP_MAX_SOCKETS=16
+
+# Enable deep sleep
+CONFIG_ESP_SLEEP_POWER_DOWN_FLASH=y
+CONFIG_ESP_SLEEP_RTC_BUS_ISO_WORKAROUND=y
+
+# Log level
+CONFIG_LOG_DEFAULT_LEVEL_INFO=y
+
+# Core dumps go to the `coredump` partition (scripts/generate_partitions.py)
+# and become the last_crash record at the next boot (main/crash_log.c). A dump
+# too big for the 56 KiB partition isn't written at all; the crashed task plus
+# MAX_TASKS_NUM others (IDF's count excludes the crashed one) always fit.
+CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH=y
+CONFIG_ESP_COREDUMP_MAX_TASKS_NUM=2
+CONFIG_ESP_COREDUMP_CHECK_BOOT=y
+# Write the dump from a stack of its own, not whatever the crashed task has
+# left. The S3 boards get this regardless (task stacks may live in PSRAM); on
+# the M5Paper's ESP32 it defaults to 0.
+CONFIG_ESP_COREDUMP_STACK_SIZE=2048
+
+# Interrupt Watchdog - Increase timeout for long SPI transfers during e-paper refresh
+# Default is 300ms, increase to 1000ms to allow large SPI buffer transfers
+CONFIG_ESP_INT_WDT_TIMEOUT_MS=1000
+
+# Task Watchdog - Increase timeout for slow SD card writes during image conversion
+# Default is 5 seconds, increase to 15 seconds to allow for slow SD card operations
+CONFIG_ESP_TASK_WDT_TIMEOUT_S=15
+
+# Power Management - Enable automatic light sleep and CPU frequency scaling
+CONFIG_PM_ENABLE=y
+CONFIG_FREERTOS_USE_TICKLESS_IDLE=y
+CONFIG_PM_DFS_INIT_AUTO=y
+CONFIG_USJ_NO_AUTO_LS_ON_CONNECTION=y
+
+# mbedTLS - Keep peer certificate for trust-cert endpoint
+CONFIG_MBEDTLS_SSL_KEEP_PEER_CERTIFICATE=y
+
+# cJSON parses recursively, about 64 bytes of stack per level: at the default
+# 1000 levels a request body of nested brackets overflowed the HTTP server's
+# stack and crashed the frame. Nothing it parses nests deeper than 4 (GitHub
+# release metadata); 8 leaves room.
+CONFIG_CJSON_NESTING_LIMIT=8

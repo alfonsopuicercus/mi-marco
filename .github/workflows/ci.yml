@@ -1,0 +1,171 @@
+name: CI
+
+on:
+  # Pushes to main and pull requests run this through build.yml, which gates
+  # the firmware builds on it; on its own it would run a second time
+  push:
+    branches: [ dev ]
+  workflow_call:
+
+jobs:
+  format-check:
+    name: Code Formatting Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '18'
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+
+      - name: Install formatting tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-format-18
+          sudo update-alternatives --install /usr/bin/clang-format clang-format /usr/bin/clang-format-18 100
+          pip install black isort
+
+      - name: Install webapp dependencies
+        run: |
+          cd webapp
+          npm ci
+
+      - name: Install process-cli dependencies
+        run: |
+          cd process-cli
+          npm ci
+
+      - name: Check code formatting
+        run: make format-check
+
+  host-tests:
+    name: Host-Based Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '18'
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          # The splash generator's tests import qrcode
+          pip install qrcode
+          sudo apt-get update
+          sudo apt-get install -y cmake build-essential
+          # Install canvas dependencies for image processing tests
+          sudo apt-get install -y libcairo2-dev libpango1.0-dev libjpeg-dev libgif-dev librsvg2-dev
+          # libpng for the host build of the image pipeline
+          sudo apt-get install -y libpng-dev
+
+      - name: Run host tests
+        run: make test
+
+      - name: Install clang and LLVM tools for coverage
+        run: sudo apt-get install -y clang llvm
+
+      # Per-file line/branch coverage of the firmware sources the host tests
+      # build, shown in the job summary; the HTML report is an artifact
+      - name: Firmware host test coverage
+        env:
+          COVERAGE_HTML: host_tests/build/coverage/html
+        run: COVERAGE_SUMMARY="$GITHUB_STEP_SUMMARY" host_tests/coverage.sh
+
+      - name: Upload firmware coverage report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: firmware-host-coverage
+          path: host_tests/build/coverage/html
+          if-no-files-found: ignore
+
+  model-check:
+    name: TLA+ Model Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # Model-checks specs/ and checks the host tests' table is the spec's
+      - name: Run TLC
+        run: make check-tla
+
+  webapp-tests:
+    name: Web UI Tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: webapp
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Vite 7 and Vitest 4 need Node 20.19 or later
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+
+      - name: Install webapp dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint:check
+
+      # Statement/branch coverage of src/ in the job summary; the HTML report
+      # is an artifact
+      - name: Unit tests with coverage
+        run: |
+          npm run coverage
+          node -e '
+            const t = require("./coverage/coverage-summary.json").total;
+            const row = (k) => `| ${k} | ${t[k].pct}% | ${t[k].covered}/${t[k].total} |`;
+            console.log(["### Web UI unit test coverage", "", "| | % | covered |", "|---|---|---|",
+              ...["statements", "branches", "functions", "lines"].map(row)].join("\n"));
+          ' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload webapp coverage report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: webapp-coverage
+          path: webapp/coverage
+          if-no-files-found: ignore
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      # Against the fake frame in e2e/mock-frame; device mode is local only
+      - name: End-to-end tests (mock frame)
+        run: npm run test:e2e
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: webapp-playwright-report
+          path: |
+            webapp/playwright-report
+            webapp/test-results
+          if-no-files-found: ignore

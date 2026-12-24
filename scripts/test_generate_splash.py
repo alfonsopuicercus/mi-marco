@@ -1,0 +1,53 @@
+"""Tests for generate_splash.py's screens (python3 -m unittest)."""
+
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import generate_splash as gs  # noqa: E402
+
+from boards import BOARD_DIMENSIONS, BOARD_WAKE_KEY  # noqa: E402
+
+
+class WakeKeyPhraseTest(unittest.TestCase):
+    def test_named_keys_take_the(self):
+        self.assertEqual(gs.wake_key_phrase("Green Button"), "the Green Button")
+        self.assertEqual(gs.wake_key_phrase("BOOT button"), "the BOOT button")
+
+    def test_numbered_buttons_do_not(self):
+        self.assertEqual(gs.wake_key_phrase("Button 3"), "Button 3")
+
+
+class SetupSplashTest(unittest.TestCase):
+    def test_every_board_says_which_key_wakes_it(self):
+        # The frame may sleep with its setup QR still showing
+        for board, (w, h) in BOARD_DIMENSIONS.items():
+            svg = gs.generate_splash_svg(w, h, BOARD_WAKE_KEY[board])[0]
+            self.assertIn(
+                f"Press {gs.wake_key_phrase(BOARD_WAKE_KEY[board])} to wake the frame",
+                svg,
+                board,
+            )
+
+
+class HotspotCompleteTest(unittest.TestCase):
+    def test_every_board_says_how_to_reach_its_hotspot(self):
+        # The phone already knows the hotspot, so no QR code (#90)
+        for board, (w, h) in BOARD_DIMENSIONS.items():
+            svg, qr_x, qr_y, qr_size = gs.generate_hotspot_complete_svg(
+                w, h, BOARD_WAKE_KEY[board]
+            )
+            self.assertIn("Setup Complete!", svg, board)
+            self.assertIn(
+                f"press {gs.wake_key_phrase(BOARD_WAKE_KEY[board])} to wake the frame",
+                svg,
+                board,
+            )
+            self.assertIn("http://192.168.4.1", svg, board)
+            self.assertEqual((qr_x, qr_y, qr_size), (0, 0, 0), board)
+
+
+if __name__ == "__main__":
+    unittest.main()

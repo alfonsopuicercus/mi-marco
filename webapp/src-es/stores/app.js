@@ -1,0 +1,359 @@
+import { defineStore } from "pinia";
+import { ref, computed } from "vue";
+import { grayLevelsOf, isGrayDisplayType } from "../utils/displayType";
+
+export const useAppStore = defineStore("app", () => {
+  // State
+  const albums = ref([]);
+  const selectedAlbum = ref("Default");
+  const images = ref([]);
+  const battery = ref({
+    connected: false,
+    level: 0,
+    voltage: 0,
+    charging: false,
+  });
+  const systemInfo = ref({
+    width: 800,
+    height: 480,
+    has_sdcard: false,
+    sdcard_inserted: false,
+    has_flash_storage: false,
+    storage_total: 0,
+    storage_used: 0,
+    version: "v1.0",
+    project_name: "PhotoFrame",
+    wakeup_key_name: "botón de activación",
+    compile_time: "",
+    compile_date: "",
+    idf_version: "",
+    board_name: "waveshare_photopainter_73",
+    last_crash: null,
+  });
+  const loading = ref({
+    albums: false,
+    images: false,
+    battery: false,
+    systemInfo: false,
+  });
+
+  // API base URL (empty for same-origin)
+  const API_BASE = "";
+
+  // Getters
+  const sortedAlbums = computed(() => {
+    return [...albums.value].sort((a, b) => {
+      if (a.name === "Default") return -1;
+      if (b.name === "Default") return 1;
+      return a.name.localeCompare(b.name);
+    });
+  });
+
+  const currentAlbumImages = computed(() => images.value);
+
+  // Grayscale panels ("gc16", "gc4", or "bw" in black and white) hide the
+  // color-only controls (saturation, 6-color palette calibration).
+  const isGrayscale = computed(() => isGrayDisplayType(systemInfo.value.display_type));
+  // Number of gray levels a grayscale panel shows
+  const grayLevels = computed(() => grayLevelsOf(systemInfo.value.display_type) || 16);
+  // The panels the board can drive, and the one it drives: a board that takes
+  // more than one (the XIAO EE03, EE04) lets the owner choose
+  const panels = computed(() => systemInfo.value.panels || []);
+  const currentPanel = computed(() => panels.value.find((p) => p.id === systemInfo.value.panel));
+
+  // Actions
+  async function loadBatteryStatus() {
+    try {
+      const response = await fetch(`${API_BASE}/api/battery`);
+      if (!response.ok || response.headers.get("content-type")?.includes("text/html")) {
+        return;
+      }
+      const data = await response.json();
+      battery.value = {
+        connected: data.battery_connected,
+        level: data.battery_level,
+        voltage: data.battery_voltage,
+        charging: data.charging,
+      };
+    } catch (_error) {
+      console.log("Battery API not available (standalone mode)");
+    }
+  }
+
+  async function loadAlbums() {
+    loading.value.albums = true;
+    try {
+      if (!systemInfo.value.sdcard_inserted && !systemInfo.value.has_flash_storage) {
+        albums.value = [{ name: "Default", enabled: true, image_count: 0 }];
+        return;
+      }
+      const response = await fetch(`${API_BASE}/api/albums`);
+      if (!response.ok || response.headers.get("content-type")?.includes("text/html")) {
+        albums.value = [{ name: "Default", enabled: true, image_count: 0 }];
+        return;
+      }
+      albums.value = await response.json();
+    } catch (error) {
+      console.log("Failed to load albums (standalone mode):", error);
+      albums.value = [{ name: "Default", enabled: true, image_count: 0 }];
+    } finally {
+      loading.value.albums = false;
+    }
+  }
+
+  async function loadImages(albumName) {
+    loading.value.images = true;
+    try {
+      if (!systemInfo.value.sdcard_inserted && !systemInfo.value.has_flash_storage) {
+        images.value = [];
+        return;
+      }
+      const response = await fetch(`${API_BASE}/api/images?album=${encodeURIComponent(albumName)}`);
+      if (!response.ok || response.headers.get("content-type")?.includes("text/html")) {
+        images.value = [];
+        return;
+      }
+      images.value = await response.json();
+    } catch (error) {
+      console.log("Failed to load images (standalone mode):", error);
+      images.value = [];
+    } finally {
+      loading.value.images = false;
+    }
+  }
+
+  // Only display labels are localized. Requests always use the names on the frame.
+  function albumLabel(name) {
+    if (name === "Default") return "General";
+    if (name === "Downloads") return "Descargas";
+    return name;
+  }
+
+  function selectAlbum(albumName) {
+    selectedAlbum.value = albumName;
+    loadImages(albumName);
+  }
+
+  async function toggleAlbumEnabled(albumName, enabled) {
+    try {
+      const response = await fetch(
+        `${API_BASE}/api/albums/enabled?name=${encodeURIComponent(albumName)}`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ enabled }),
+        }
+      );
+      if (response.ok) {
+        await loadAlbums();
+      }
+    } catch (error) {
+      console.error("Failed to toggle album:", error);
+    }
+  }
+
+  async function createAlbum(name) {
+    try {
+      const response = await fetch(`${API_BASE}/api/albums`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: name.trim() }),
+      });
+      if (response.ok) {
+        await loadAlbums();
+        return true;
+      }
+      return false;
+    } catch (error) {
+      console.error("Failed to create album:", error);
+      return false;
+    }
+  }
+
+  async function deleteAlbum(albumName) {
+    try {
+      const response = await fetch(`${API_BASE}/api/albums?name=${encodeURIComponent(albumName)}`, {
+        method: "DELETE",
+      });
+      if (response.ok) {
+        await loadAlbums();
+        await loadSystemInfo();
+        if (selectedAlbum.value === albumName) {
+          selectAlbum("Default");
+        }
+        return true;
+      }
+      return false;
+    } catch (error) {
+      console.error("Failed to delete album:", error);
+      return false;
+    }
+  }
+
+  async function deleteImage(album, filename) {
+    try {
+      const fullPath = `${album}/${filename}`;
+      const response = await fetch(`${API_BASE}/api/delete`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ filepath: fullPath }),
+      });
+      if (response.ok) {
+        await loadImages(selectedAlbum.value);
+        await loadSystemInfo();
+        return true;
+      }
+      return false;
+    } catch (error) {
+      console.error("Failed to delete image:", error);
+      return false;
+    }
+  }
+
+  const moveErrors = new Map([
+    ["System is still initializing", "El marco aún se está iniciando."],
+    ["Storage not found", "La memoria del marco no está disponible."],
+    ["No data received", "El marco no ha recibido datos."],
+    ["Invalid JSON", "Los datos recibidos no son válidos."],
+    ["Missing filepath", "Falta la ruta de la foto."],
+    ["Invalid filepath", "La ruta de la foto no es válida."],
+    ["Missing album", "Elige un álbum de destino."],
+    [
+      "Display is currently updating, please wait",
+      "Espera a que termine de actualizarse la pantalla.",
+    ],
+    ["Not an album image", "El archivo no es una foto de un álbum."],
+    ["Invalid album name", "El nombre del álbum no es válido."],
+    ["Image not found", "No se ha encontrado la foto."],
+    ["Album not found", "No se ha encontrado el álbum."],
+    ["The image is already in that album", "La foto ya está en ese álbum."],
+    [
+      "That album has an image of the same name",
+      "Ya hay una foto con ese nombre en el álbum de destino.",
+    ],
+    ["Failed to move image", "No se ha podido mover la foto."],
+  ]);
+
+  // Into another album (#182); { success, message } with the frame's reason
+  async function moveImage(album, filename, toAlbum) {
+    try {
+      const response = await fetch(`${API_BASE}/api/move`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ filepath: `${album}/${filename}`, album: toAlbum }),
+      });
+      if (response.ok) {
+        await loadImages(selectedAlbum.value);
+        return { success: true };
+      }
+      const reason = (await response.text()).trim();
+      return {
+        success: false,
+        message:
+          moveErrors.get(reason) ||
+          (reason ? `No se ha podido mover la foto. ${reason}` : "No se ha podido mover la foto."),
+      };
+    } catch (error) {
+      console.error("Failed to move image:", error);
+      return { success: false, message: "No se ha podido mover la foto." };
+    }
+  }
+
+  async function displayImage(album, filename) {
+    try {
+      const fullPath = `${album}/${filename}`;
+      const response = await fetch(`${API_BASE}/api/display`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ filepath: fullPath }),
+      });
+      return response.ok;
+    } catch (error) {
+      console.error("Failed to display image:", error);
+      return false;
+    }
+  }
+
+  async function enterSleep() {
+    try {
+      const response = await fetch(`${API_BASE}/api/sleep`, { method: "POST" });
+      return response.ok;
+    } catch (error) {
+      console.error("Failed to enter sleep:", error);
+      return false;
+    }
+  }
+
+  async function rotateNow() {
+    try {
+      const response = await fetch(`${API_BASE}/api/rotate`, { method: "POST" });
+      return response.ok;
+    } catch (error) {
+      console.error("Failed to rotate:", error);
+      return false;
+    }
+  }
+
+  // Set once the frame restarts onto another network (#90): nothing at this
+  // address to keep awake, and no "asleep" hint over the joining details
+  const frameMoved = ref(false);
+
+  async function keepAlive() {
+    if (frameMoved.value) return true;
+    try {
+      const response = await fetch(`${API_BASE}/api/keep_alive`, { method: "POST" });
+      return response.ok;
+    } catch (error) {
+      console.error("Failed to send keep-alive:", error);
+      return false;
+    }
+  }
+
+  async function loadSystemInfo() {
+    loading.value.systemInfo = true;
+    try {
+      const response = await fetch(`${API_BASE}/api/system-info`);
+      if (response.ok) {
+        systemInfo.value = await response.json();
+      }
+    } catch (error) {
+      console.error("Failed to load system info:", error);
+    } finally {
+      loading.value.systemInfo = false;
+    }
+  }
+
+  return {
+    // State
+    albums,
+    selectedAlbum,
+    images,
+    battery,
+    systemInfo,
+    loading,
+    // Getters
+    sortedAlbums,
+    currentAlbumImages,
+    isGrayscale,
+    grayLevels,
+    panels,
+    currentPanel,
+    // Actions
+    loadBatteryStatus,
+    loadAlbums,
+    loadImages,
+    albumLabel,
+    selectAlbum,
+    toggleAlbumEnabled,
+    createAlbum,
+    deleteAlbum,
+    deleteImage,
+    moveImage,
+    displayImage,
+    enterSleep,
+    rotateNow,
+    keepAlive,
+    loadSystemInfo,
+    frameMoved,
+  };
+});
