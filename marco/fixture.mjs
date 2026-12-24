@@ -156,7 +156,10 @@ export function createFixture({ empty = false, hotspot = false } = {}) {
   const albums = new Map([["Default", { enabled: empty, images: [] }]]);
   if (!empty) {
     albums.set("Familia", { enabled: true, images: samples });
-    albums.set("Viajes", { enabled: false, images: samples.slice(1, 3) });
+    albums.set("Viajes", {
+      enabled: false,
+      images: samples.slice(1, 3).map((photo) => ({ ...photo })),
+    });
   }
   let current = samples[0];
   let clockOffset = 0;
@@ -343,6 +346,17 @@ export function createFixture({ empty = false, hotspot = false } = {}) {
           const photo = find(filepath, "filename");
           check(photo, "Failed to display image", 500);
           current = photo;
+          return send(success);
+        }
+        case "POST /api/delete": {
+          const { filepath } = await json();
+          const photo = find(filepath, "filename");
+          check(photo, "Failed to delete file", 500);
+          const { images } = albums.get(filepath.split("/")[0]);
+          images.splice(images.indexOf(photo), 1);
+          // The panel keeps its pixels but both preview endpoints depend on
+          // the files in the album that was displayed.
+          if (current === photo) current = null;
           return send(success);
         }
         case "POST /api/rotate": {

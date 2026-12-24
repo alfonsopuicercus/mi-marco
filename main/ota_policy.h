@@ -8,12 +8,17 @@
 // host-tested: which release asset to install, whether a check installs on
 // its own, and what a boot does with firmware on trial.
 
-// From GitHub's /releases/latest JSON: the release's tag into version and the
-// https:// download address of this board's OTA binary
-// (esp32-photoframe-<board_name>.bin) into url. False when either is
-// missing, or the address isn't https:// or doesn't fit url.
-bool ota_release_parse(const char *json, const char *board_name, char *version, size_t version_len,
-                       char *url, size_t url_len);
+// A release must have a canonical tag, an exact board asset in our repository
+// and a SHA-256 digest supplied by the GitHub Releases API over TLS.
+typedef struct {
+    char url[256];
+    char version[32];
+    uint8_t digest[32];
+    size_t size;
+} ota_release_t;
+bool ota_release_parse(const char *json, const char *board_name, ota_release_t *release);
+bool ota_release_matches(const ota_release_t *release, size_t size, const uint8_t digest[32],
+                         const char *version, const char *image_board, const char *board);
 
 // Whether a check that found `latest` (cmp: version_compare(current, latest))
 // installs it without asking: only an automatic check, with automatic

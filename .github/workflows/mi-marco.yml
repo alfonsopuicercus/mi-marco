@@ -1,0 +1,151 @@
+name: Mi marco EE04
+
+on:
+  push:
+    branches: [main]
+
+# Keep successive publications in order. A superseded commit can finish
+# its tests, but only the tip of main may publish an update.
+concurrency:
+  group: mi-marco-ee04
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  APP: esp32-photoframe-seeedstudio_xiao_ee04.bin
+  IDF_COMMIT: 157174ff40ae4a57013f637a14eeffe6b9064ec6
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22.22.0'
+          package-manager-cache: false
+      - name: Test firmware logic and check the state models
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libpng-dev libcairo2-dev libpango1.0-dev libjpeg-dev libgif-dev librsvg2-dev
+          make test-host
+          make check-tla
+      - name: Test the photo processor and advanced controls
+        run: |
+          (cd process-cli && npm ci && npm run test:coverage -- --runInBand)
+          (cd webapp && npm ci && npm test && npm run build)
+      - name: Check Mi marco in Chromium and WebKit with simulated frames
+        run: |
+          node marco/build.mjs
+          (cd webapp && npx --no-install playwright install --with-deps chromium webkit)
+          node --test --test-concurrency=1 marco/*.test.mjs
+          MARCO_WEBKIT=1 node --test --test-concurrency=1 marco/*.test.mjs
+
+  firmware:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    outputs:
+      digest: ${{ steps.verify.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22.22.0'
+          package-manager-cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13.12'
+      - name: Build both web interfaces and the EE04 setup screens
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y librsvg2-bin libcairo2-dev libpango1.0-dev libjpeg-dev libgif-dev librsvg2-dev
+          python3 -m pip install qrcode==8.3.1
+          (cd webapp && npm ci && npm run build)
+          node marco/build.mjs
+          (cd process-cli && npm ci)
+          python3 build.py --board seeedstudio_xiao_ee04 --step splash
+      - name: Install ESP-IDF and its pinned ESP32-S3 tools
+        run: |
+          sdk="$RUNNER_TEMP/esp-idf"
+          git init -q "$sdk"
+          git -C "$sdk" remote add origin https://github.com/espressif/esp-idf.git
+          git -C "$sdk" fetch --no-tags --depth=1 origin "$IDF_COMMIT"
+          git -C "$sdk" checkout --detach "$IDF_COMMIT"
+          git -C "$sdk" submodule update --init --recursive --depth=1 --jobs=6
+          "$sdk/install.sh" esp32s3
+      - name: Compile a clean EE04 application
+        run: |
+          source "$RUNNER_TEMP/esp-idf/export.sh"
+          cp .github/ee04.dependencies.lock dependencies.lock
+          python3 build.py --board seeedstudio_xiao_ee04 --step firmware --fullclean \
+            "-DFIRMWARE_VERSION=v2.26.0-marco.$((5 + GITHUB_RUN_NUMBER))"
+          cmp .github/ee04.dependencies.lock dependencies.lock
+      - name: Verify the embedded pages, version, board, slot and image digest
+        id: verify
+        run: |
+          make test-scripts
+          digest=$(python3 scripts/verify_marco_ota.py "v2.26.0-marco.$((5 + GITHUB_RUN_NUMBER))")
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          cp build/esp32-photoframe.bin "$APP"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ee04-ota
+          path: ${{ env.APP }}
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  publish:
+    needs: [checks, firmware]
+    if: github.repository == 'alfonsopuicercus/mi-marco' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      # No source checkout, build tools or repository scripts in this job.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ee04-ota
+          path: artifact
+      - name: Verify the application as data and prepare its checksum
+        env:
+          EXPECTED: ${{ needs.firmware.outputs.digest }}
+        run: |
+          test -f "artifact/$APP"
+          test ! -L "artifact/$APP"
+          cp "artifact/$APP" "$APP"
+          sha256sum "$APP" > SHA256SUMS
+          test "$(cut -d' ' -f1 SHA256SUMS)" = "$EXPECTED"
+      - name: Publish only the current main commit after uploading both assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag="v2.26.0-marco.$((5 + GITHUB_RUN_NUMBER))"
+          head=$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)
+          if [[ "$head" != "$GITHUB_SHA" ]]; then
+            echo "A newer commit is on main. Skipping this release."
+            exit 0
+          fi
+          gh release create "$tag" "$APP" SHA256SUMS \
+            --draft --target "$GITHUB_SHA" --title "Mi marco $tag" \
+            --notes "Aplicación OTA para Seeed Studio XIAO EE04. Compilada desde $GITHUB_SHA. Conserva los álbumes y la configuración."
+          # The board validates this exact digest from GitHub's release API.
+          id=$(gh release view "$tag" --json databaseId --jq .databaseId)
+          gh api "repos/$GH_REPO/releases/$id" | jq -e \
+            --arg sha "$GITHUB_SHA" --arg app "$APP" \
+            --arg digest "sha256:$(cut -d' ' -f1 SHA256SUMS)" \
+            --arg sums "sha256:$(sha256sum SHA256SUMS | cut -d' ' -f1)" '
+              .draft and .target_commitish == $sha and (.assets | length == 2) and
+              any(.assets[]; .name == $app and .digest == $digest) and
+              any(.assets[]; .name == "SHA256SUMS" and .digest == $sums)'
+          test "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          gh release edit "$tag" --draft=false --latest

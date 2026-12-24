@@ -10,66 +10,71 @@
 
 static const char *TAG = "ota_manager";
 
-bool ota_release_parse(const char *json_text, const char *board_name, char *latest_version,
-                       size_t version_len, char *download_url, size_t url_len)
+static bool read_digest(const char *text, uint8_t out[32])
 {
-    cJSON *json = cJSON_Parse(json_text);
-    if (json == NULL) {
-        ESP_LOGE(TAG, "Failed to parse JSON response");
+    const char *hex = "0123456789abcdef";
+    if (!text || strlen(text) != 71 || strncmp(text, "sha256:", 7) != 0)
         return false;
-    }
-
-    cJSON *tag_name = cJSON_GetObjectItem(json, "tag_name");
-    if (tag_name == NULL || !cJSON_IsString(tag_name)) {
-        ESP_LOGE(TAG, "tag_name not found in response");
-        cJSON_Delete(json);
-        return false;
-    }
-
-    snprintf(latest_version, version_len, "%s", tag_name->valuestring);
-
-    cJSON *assets = cJSON_GetObjectItem(json, "assets");
-    if (assets == NULL || !cJSON_IsArray(assets)) {
-        ESP_LOGE(TAG, "assets not found in response");
-        cJSON_Delete(json);
-        return false;
-    }
-
-    bool found_binary = false;
-    cJSON *asset = NULL;
-
-    char target_binary[64];
-    snprintf(target_binary, sizeof(target_binary), "esp32-photoframe-%s.bin", board_name);
-    ESP_LOGI(TAG, "Searching for board-specific OTA binary: %s", target_binary);
-
-    cJSON_ArrayForEach(asset, assets)
-    {
-        cJSON *name = cJSON_GetObjectItem(asset, "name");
-        if (name && cJSON_IsString(name)) {
-            const char *asset_name = name->valuestring;
-            if (strcmp(asset_name, target_binary) == 0) {
-                cJSON *browser_download_url = cJSON_GetObjectItem(asset, "browser_download_url");
-                // Only https:// (plain http would carry firmware without TLS), and only an
-                // address that fits the buffer (a cut-off one downloads nothing sensible)
-                if (browser_download_url && cJSON_IsString(browser_download_url) &&
-                    strncmp(browser_download_url->valuestring, "https://", 8) == 0 &&
-                    strlen(browser_download_url->valuestring) < url_len) {
-                    snprintf(download_url, url_len, "%s", browser_download_url->valuestring);
-                    found_binary = true;
-                    ESP_LOGI(TAG, "Found firmware binary: %s", asset_name);
-                    break;
-                }
-            }
-        }
-    }
-
-    cJSON_Delete(json);
-
-    if (!found_binary) {
-        ESP_LOGE(TAG, "No .bin file found in release assets");
-        return false;
+    text += 7;
+    for (int i = 0; i < 32; ++i) {
+        const char *a = strchr(hex, text[2 * i]), *b = strchr(hex, text[2 * i + 1]);
+        if (!a || !b)
+            return false;
+        out[i] = (uint8_t) (((a - hex) << 4) | (b - hex));
     }
     return true;
+}
+
+bool ota_release_parse(const char *json_text, const char *board_name, ota_release_t *release)
+{
+    cJSON *json = cJSON_Parse(json_text);
+    if (!json)
+        return false;
+    bool ok = false;
+    const char *tag = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(json, "tag_name"));
+    cJSON *assets = cJSON_GetObjectItemCaseSensitive(json, "assets");
+    if (!version_is_marco(tag) || !cJSON_IsArray(assets) ||
+        cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(json, "draft")) ||
+        cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(json, "prerelease")))
+        goto done;
+
+    char target[96];
+    int n = snprintf(target, sizeof(target), "esp32-photoframe-%s.bin", board_name);
+    if (n <= 0 || n >= (int) sizeof(target))
+        goto done;
+    n = snprintf(release->url, sizeof(release->url), MARCO_ASSET_ROOT "%s/%s", tag, target);
+    if (n <= 0 || n >= (int) sizeof(release->url))
+        goto done;
+    cJSON *asset = NULL;
+    cJSON_ArrayForEach(asset, assets)
+    {
+        const char *name = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(asset, "name"));
+        if (!name || strcmp(name, target))
+            continue;
+        const char *url =
+            cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(asset, "browser_download_url"));
+        const char *digest =
+            cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(asset, "digest"));
+        cJSON *size = cJSON_GetObjectItemCaseSensitive(asset, "size");
+        if (!url || strcmp(url, release->url) || !cJSON_IsNumber(size) ||
+            size->valueint < OTA_UPLOAD_HEADER_LEN || size->valueint != size->valuedouble ||
+            !read_digest(digest, release->digest))
+            continue;
+        release->size = (size_t) size->valueint;
+        snprintf(release->version, sizeof(release->version), "%s", tag);
+        ok = true;
+        break;
+    }
+done:
+    cJSON_Delete(json);
+    return ok;
+}
+
+bool ota_release_matches(const ota_release_t *release, size_t size, const uint8_t digest[32],
+                         const char *version, const char *image_board, const char *board)
+{
+    return size == release->size && !memcmp(release->digest, digest, 32) &&
+           !strcmp(release->version, version) && image_board[0] && !strcmp(image_board, board);
 }
 
 bool ota_should_auto_install(bool automatic_check, const char *current, int cmp,

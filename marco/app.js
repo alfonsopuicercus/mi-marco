@@ -236,7 +236,7 @@ async function current() {
   $("current").replaceWith(element);
   $("intro").textContent = blob
     ? "Vista previa no disponible"
-    : "Elige tu primera foto";
+    : "Elige una foto para mostrar";
   $("state").textContent = proof
     ? "En el marco"
     : have
@@ -374,6 +374,9 @@ async function load(name, latest, firstOpen = false) {
     )
       return load(general.name);
   }
+  renderFiles(name, files, latest);
+}
+function renderFiles(name, files, latest) {
   grid.replaceChildren();
   if (!files.length) {
     const empty = node("div", "", "empty");
@@ -432,7 +435,19 @@ $("retry").onclick = init;
 function choose(item, url, proof) {
   show(
     "Tu foto",
-    '<img id="large" class="preview" alt="Vista previa"><button class="primary" id="display">Mostrar ahora</button><button class="secondary" id="pin">Dejar como foto fija</button><p style="margin-top:12px">Una foto fija pausa los cambios automáticos. Puedes reanudarlos en Ajustes.</p>',
+    `<img id="large" class="preview" alt="Vista previa">
+    <div id="photoActions">
+      <button class="primary" id="display">Mostrar ahora</button>
+      <button class="secondary" id="pin">Dejar como foto fija</button>
+      <p>Una foto fija pausa los cambios automáticos. Puedes reanudarlos en Ajustes.</p>
+      <button id="removePhoto"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3m-10 0 1 15h12l1-15M10 10v7m4-7v7"/></svg>Eliminar del álbum</button>
+    </div>
+    <div id="removeActions" hidden>
+      <p id="removeMessage"></p>
+      <p>Si está en pantalla, seguirá ahí hasta que cambies de foto.</p>
+      <button class="primary" id="confirmRemove" aria-describedby="removeMessage">Eliminar foto</button>
+      <button class="secondary" id="cancelRemove">Cancelar</button>
+    </div>`,
   );
   const large = $("large");
   large.alt = "Preparando la vista previa…";
@@ -448,7 +463,7 @@ function choose(item, url, proof) {
       large.src = url;
       large.alt = "Miniatura";
       large.after(node("p", "Miniatura sin simulación de tinta."));
-    } else large.hidden = true;
+    } else large.replaceWith(node("p", item.filename, "missingPreview"));
   });
   const send = async (fixed) => {
     const ok = await task(
@@ -471,6 +486,57 @@ function choose(item, url, proof) {
   };
   $("display").onclick = () => send(false);
   $("pin").onclick = () => send(true);
+  $("removeMessage").textContent =
+    "Se borrará solo de «" +
+    friendly(item.album) +
+    "». El original del móvil y las copias de otros álbumes se conservan.";
+  const confirm = (removing) => {
+    $("title").textContent = removing ? "¿Eliminar foto?" : "Tu foto";
+    $("problem").hidden = true;
+    $("photoActions").hidden = removing;
+    $("removeActions").hidden = !removing;
+    $(removing ? "cancelRemove" : "removePhoto").focus();
+    sheet.scrollTop = 0;
+  };
+  $("removePhoto").onclick = () => confirm(true);
+  $("cancelRemove").onclick = () => confirm(false);
+  $("confirmRemove").onclick = () => removePhoto(item);
+}
+async function removePhoto({ album, filename }) {
+  const label = "«" + friendly(album) + "»";
+  let message = "Foto eliminada de " + label + ".";
+  const ok = await task("Eliminando foto…", async () => {
+    const path = "images?album=" + encode(album);
+    const includesPhoto = (files) => files.some((f) => f.filename === filename);
+    // A second phone can move or delete a photo while this sheet is open.
+    // Only the original album and filename identify the selected copy.
+    let files = await request(path);
+    if (includesPhoto(files)) {
+      await request("delete", { filepath: album + "/" + filename });
+      // Do not invite another deletion if the reply arrives but readback fails.
+      $("confirmRemove").disabled = true;
+      $("cancelRemove").textContent = "Cerrar";
+      $("cancelRemove").onclick = close;
+      try {
+        files = await request(path);
+      } catch {
+        grid.replaceChildren(node("p", "Vuelve a abrir el álbum.", "empty"));
+        throw Error("No se pudo comprobar el cambio. Vuelve a abrir el álbum.");
+      }
+      if (includesPhoto(files))
+        throw Error(
+          "La foto sigue en el álbum. Vuelve a abrirlo para intentarlo de nuevo.",
+        );
+    } else message = "La foto ya no está en " + label + ".";
+    observer.disconnect();
+    delayed.clear();
+    renderFiles(album, files);
+    // Deleting a displayed file removes its preview, not the physical pixels.
+    // Never force a display refresh or change the rotation schedule here.
+    await current().catch(() => {});
+    info = await request("system-info").catch(() => info);
+  });
+  if (ok) note(message);
 }
 $("next").onclick = async () => {
   await task("Buscando la siguiente foto…", async () => {
@@ -534,8 +600,9 @@ function settings() {
     custom = !currentTime() && !prior && !!cfg.rotate_schedules?.length;
   show(
     "Ajustes",
-    '<form id="prefs"><label class="tick"><input type="checkbox" id="auto"> Cambiar de foto automáticamente</label><div id="clock"><label for="frequency">Frecuencia</label><select id="frequency"><option value="day">Cada día a una hora</option><option value="interval">Cada cierto tiempo</option></select><div id="byDay"><label for="at">Hora en Madrid</label><input id="at" type="time" required></div><div id="byInterval" hidden><label for="minutes">Cambiar cada</label><select id="minutes"></select><p id="cadence"></p></div><label class="tick" id="randomOrder"><input id="shuffle" type="checkbox"> Orden aleatorio</label></div><div class="divide"><h3>Álbumes del marco</h3><p>Elige las fotos que irán apareciendo.</p></div><div id="choices"></div><p id="custom"></p><button class="primary">Guardar cambios</button></form><div class="divide"><p id="free"></p><div id="customTools"><button id="settingsAll">Todos los ajustes</button><button id="colors">Color y procesamiento</button><a href="/original">Interfaz original en inglés</a></div></div>',
+    '<form id="prefs"><label class="tick"><input type="checkbox" id="auto"> Cambiar de foto automáticamente</label><div id="clock"><label for="frequency">Frecuencia</label><select id="frequency"><option value="day">Cada día a una hora</option><option value="interval">Cada cierto tiempo</option></select><div id="byDay"><label for="at">Hora en Madrid</label><input id="at" type="time" required></div><div id="byInterval" hidden><label for="minutes">Cambiar cada</label><select id="minutes"></select><p id="cadence"></p></div><label class="tick" id="randomOrder"><input id="shuffle" type="checkbox"> Orden aleatorio</label></div><div class="divide"><h3>Álbumes del marco</h3><p>Elige las fotos que irán apareciendo.</p></div><div id="choices"></div><p id="custom"></p><button class="primary">Guardar cambios</button></form><div class="divide"><p id="free"></p><div id="customTools"><button id="settingsAll">Todos los ajustes</button><button id="colors">Color y procesamiento</button><button id="updates">Actualizar Mi marco</button><a href="/original">Interfaz original en inglés</a></div></div>',
   );
+  $("updates").onclick = () => openStudio("actualizar");
   $("settingsAll").onclick = () => openStudio("ajustes");
   $("colors").onclick = () => openStudio("ajustes", null, true);
   $("auto").checked = cfg.auto_rotate;
@@ -706,7 +773,7 @@ async function sendPhoto(file, album, { epd, thumb }) {
     epd.byteLength + thumb.size + 98304
   )
     throw Error(
-      "Falta espacio. Puedes liberar espacio desde Ajustes en el panel avanzado.",
+      "Falta espacio. Toca una foto guardada y elige «Eliminar del álbum» para liberar espacio.",
     );
   const stem = uploadBaseName(file.name, Date.now()),
     filename = stem + ".epdgz";
@@ -728,10 +795,30 @@ $("picker").onchange = () => {
   $("picker").value = "";
   if (!files.length) return;
   const many = files.length > 1;
-  show(
-    many ? "Añadir " + files.length + " fotos" : "Añadir foto",
-    '<canvas width="800" height="480" class="preview" id="sample"></canvas><p id="first"></p><form id="upload"><label for="destination">Álbum</label><select id="destination"></select><label for="crop">Encuadre</label><select id="crop"><option value="fit">Foto entera</option><option value="cover">Rellenar el marco</option></select><div id="position" hidden><label for="offset">Ajustar el recorte</label><input id="offset" type="range" min="0" max="100" value="50"></div><label class="tick"><input id="now" type="checkbox"> <span id="prompt"></span></label><button id="savePhotos" class="primary">Guardar en el marco</button></form>',
-  );
+  // Each image owns its crop and proof. Keep only the compressed bytes and
+  // thumbnail after review, never a set of full-resolution iPhone canvases.
+  const photos = files.map((file) => ({
+    file,
+    mode: "fit",
+    offset: 50,
+    approved: false,
+    proof: null,
+  }));
+  let index = 0,
+    version = 0,
+    processing;
+  const title = () =>
+    many ? "Foto " + (index + 1) + " de " + files.length : "Añadir foto";
+  show(title(), $("photoForm").innerHTML);
+  const preview = $("sample"),
+    crop = $("crop"),
+    offset = $("offset"),
+    save = $("savePhotos"),
+    apply = $("applyAll"),
+    prev = $("prevPhoto"),
+    next = $("nextPhoto"),
+    form = $("upload");
+  apply.hidden = $("batchNav").hidden = !many;
   if (!many) {
     const editor = node("button", "Editar luz, color y recorte", "edit-btn");
     editor.id = "editFile";
@@ -740,70 +827,122 @@ $("picker").onchange = () => {
       selected = $("destination").value;
       openStudio("editar", files[0]);
     };
-    $("sample").after(editor);
+    preview.after(editor);
   }
   $("now").checked = $("current").hidden;
   $("prompt").textContent = many ? "Mostrar la primera ahora" : "Mostrar ahora";
-  $("first").textContent = many
-    ? "Primera foto en tinta electrónica. Se usará el mismo encuadre para todas."
-    : "Simulación de tinta electrónica. El color varía con la luz.";
+  if (many) save.textContent = "Guardar las " + files.length + " fotos";
   for (const a of albums)
     $("destination").add(
       new Option(friendly(a.name), a.name, false, a.name === selected),
     );
-  const preview = $("sample"),
-    crop = $("crop"),
-    offset = $("offset");
-  let version = 0,
-    prepared,
-    processing;
   const settingsForPreview = async () => {
     const params = await request("settings/processing");
     const perceived = await request("settings/palette");
     return { params, palette: { ...SPECTRA6, perceived } };
   };
+  const allApproved = () => photos.every((photo) => photo.approved);
+  function controls(ready) {
+    const complete = allApproved();
+    prev.disabled = !ready || index === 0;
+    next.hidden = index === photos.length - 1;
+    apply.disabled = next.disabled = !ready;
+    next.classList.toggle("reviewed", complete);
+    $("batchSave").hidden = many && !complete;
+    save.disabled = !ready || !complete;
+    $("first").textContent = !ready
+      ? "Preparando vista previa…"
+      : many
+        ? "Cada foto conserva su propio encuadre."
+        : "Simulación de tinta electrónica. El color varía con la luz.";
+  }
+  const prepare = async (photo) =>
+    preparePhoto(photo.file, photo.mode, photo.offset / 100, await processing);
   async function redraw() {
-    $("position").hidden = crop.value !== "cover";
     const id = ++version,
-      save = $("savePhotos");
-    prepared = null;
-    save.disabled = true;
-    save.textContent = "Preparando vista previa…";
+      photo = photos[index];
+    $("position").hidden = photo.mode !== "cover";
+    controls(false);
     try {
-      processing ??= await settingsForPreview();
-      const result = await preparePhoto(
-        files[0],
-        crop.value,
-        offset.value / 100,
-        processing,
-      );
+      processing ??= settingsForPreview().catch((e) => {
+        processing = undefined;
+        throw e;
+      });
+      const result = photo.proof ?? (await prepare(photo));
       const canvas = await panelCanvas(new Blob([result.epd]));
       if (id === version && preview.isConnected) {
         preview.getContext("2d").drawImage(canvas, 0, 0);
-        prepared = result;
+        photo.proof = result;
+        photo.approved = true;
         $("problem").hidden = true;
-        save.textContent = "Guardar en el marco";
-        save.disabled = false;
+        controls(true);
       }
     } catch (e) {
       if (id === version && preview.isConnected) {
-        save.textContent = "Vista previa no disponible";
+        prev.disabled = index === 0;
+        $("first").textContent = "Vista previa no disponible";
         fail(e.message);
       }
     }
   }
-  crop.onchange = offset.onchange = redraw;
-  redraw();
-  $("upload").onsubmit = async (e) => {
+  crop.onchange = offset.onchange = () => {
+    const photo = photos[index];
+    photo.mode = crop.value;
+    photo.offset = +offset.value;
+    photo.proof = null;
+    photo.approved = false;
+    redraw();
+  };
+  function visit(i) {
+    index = i;
+    const photo = photos[i];
+    $("title").textContent = title();
+    preview.setAttribute("aria-label", title() + " en tinta electrónica");
+    preview.getContext("2d").clearRect(0, 0, preview.width, preview.height);
+    crop.value = photo.mode;
+    offset.value = photo.offset;
+    sheet.scrollTop = 0;
+    redraw();
+  }
+  prev.onclick = () => visit(index - 1);
+  next.onclick = () => visit(index + 1);
+  apply.onclick = () => {
+    $("copyTitle").textContent =
+      "¿Usar este encuadre en las " + files.length + " fotos?";
+    $("copyPrompt").hidden = false;
+    $("first").hidden = form.hidden = true;
+    $("keepSeparate").focus();
+    sheet.scrollTop = 0;
+  };
+  function resume() {
+    $("copyPrompt").hidden = true;
+    $("first").hidden = form.hidden = false;
+    apply.focus();
+  }
+  $("keepSeparate").onclick = resume;
+  $("confirmApply").onclick = () => {
+    // Snapshot once. Subsequent changes still affect just the visible photo.
+    const { mode, offset } = photos[index];
+    for (const photo of photos) {
+      if (photo.mode !== mode || photo.offset !== offset) photo.proof = null;
+      Object.assign(photo, { mode, offset, approved: true });
+    }
+    resume();
+    controls(true);
+    $("first").textContent = "Encuadre copiado. Puedes ajustar cada foto.";
+  };
+  visit(0);
+  form.onsubmit = async (e) => {
     e.preventDefault();
-    if (!prepared) return;
+    if (form.hidden || save.disabled || !allApproved()) return;
     const album = $("destination").value,
       now = $("now").checked,
       added = [];
     const ok = await task("Preparando fotos…", async () => {
       try {
-        // Upload the exact proofed bytes. Only subsequent batch files need processing.
-        for (const file of files) {
+        // Use the exact reviewed bytes. Only explicitly copied, unreviewed
+        // layouts need processing, one at a time.
+        for (const photo of photos) {
           status(
             "Guardando foto " +
               (added.length + 1) +
@@ -814,16 +953,9 @@ $("picker").onchange = () => {
           await pause(35);
           added.push(
             await sendPhoto(
-              file,
+              photo.file,
               album,
-              file === files[0]
-                ? prepared
-                : await preparePhoto(
-                    file,
-                    crop.value,
-                    offset.value / 100,
-                    processing,
-                  ),
+              photo.proof ?? (await prepare(photo)),
             ),
           );
         }

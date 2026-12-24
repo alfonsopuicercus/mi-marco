@@ -345,6 +345,26 @@
       dialog canvas {
         display: block;
       }
+      #photoActions p,
+      #removeActions p,
+      .missingPreview {
+        margin-top: 12px;
+        overflow-wrap: anywhere;
+      }
+      #removeMessage {
+        color: var(--ink);
+        font-size: 17px;
+      }
+      #removePhoto {
+        margin-top: 12px;
+        width: 100%;
+        border-top: 1px solid var(--rule);
+        padding-top: 9px;
+        color: #a42520;
+      }
+      #confirmRemove {
+        background: #a42520;
+      }
       #first:not(:empty) {
         margin-top: 8px;
       }
@@ -356,6 +376,42 @@
       }
       #upload button.primary {
         margin-top: 6px;
+      }
+      #upload .row {
+        margin: 4px 0;
+      }
+      #upload .row label {
+        margin: 0;
+      }
+      #applyAll {
+        font-size: 15px;
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+      #batchNav button {
+        flex: 1;
+        font-size: 16px;
+        min-height: 46px;
+      }
+      #batchNav #prevPhoto {
+        justify-content: flex-start;
+        padding-left: 4px;
+      }
+      #upload #batchNav #nextPhoto {
+        margin: 6px 0;
+      }
+      #batchNav #nextPhoto.reviewed {
+        color: var(--green);
+        background: none;
+        justify-content: flex-end;
+        padding-right: 4px;
+      }
+      #batchSave label[for="destination"] {
+        margin-top: 6px;
+      }
+      #copyPrompt h3 {
+        line-height: 1.15;
+        margin: 14px 0 7px;
       }
       #sheet {
         overflow-x: hidden;
@@ -657,6 +713,61 @@
         ><button id="exitStudio">Volver a Mi marco</button>
       </div>
     </div>
+    <template id="photoForm">
+      <canvas
+        width="800"
+        height="480"
+        class="preview"
+        id="sample"
+        role="img"
+        aria-label="Simulación de tinta electrónica"
+      ></canvas>
+      <p id="first" role="status"></p>
+      <div id="copyPrompt" hidden>
+        <h3 id="copyTitle"></h3>
+        <p>
+          Se sustituirán los recortes anteriores. Después podrás volver a
+          ajustar cada foto.
+        </p>
+        <button id="keepSeparate" class="secondary">Seguir por separado</button>
+        <button id="confirmApply" class="primary">Sí, aplicar a todas</button>
+      </div>
+      <form id="upload">
+        <div class="row">
+          <label for="crop">Encuadre</label>
+          <button type="button" id="applyAll" hidden>Aplicar a todas</button>
+        </div>
+        <select id="crop">
+          <option value="fit">Foto entera</option>
+          <option value="cover">Rellenar el marco</option>
+        </select>
+        <div id="position" hidden>
+          <label for="offset">Ajustar el recorte</label>
+          <input id="offset" type="range" min="0" max="100" value="50" />
+        </div>
+        <div id="batchNav" class="row" hidden>
+          <button type="button" id="prevPhoto">
+            <svg viewBox="0 0 24 24"><path d="m15 17-5-5 5-5" /></svg>
+            Anterior
+          </button>
+          <button type="button" id="nextPhoto" class="primary">
+            Siguiente
+            <svg viewBox="0 0 24 24"><path d="m9 17 5-5-5-5" /></svg>
+          </button>
+        </div>
+        <div id="batchSave">
+          <label for="destination">Álbum</label>
+          <select id="destination"></select>
+          <label class="tick">
+            <input id="now" type="checkbox" />
+            <span id="prompt"></span>
+          </label>
+          <button id="savePhotos" class="primary" disabled>
+            Guardar en el marco
+          </button>
+        </div>
+      </form>
+    </template>
     <dialog id="sheet" aria-labelledby="title">
       <div class="row">
         <h2 id="title"></h2>

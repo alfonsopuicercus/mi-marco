@@ -19,108 +19,77 @@ extern "C" {
 namespace
 {
 
-struct Parsed {
-    bool ok;
-    std::string version;
-    std::string url;
-};
+const char *kTag = "v2.26.0-marco.10";
+const char *kBoard = "seeedstudio_xiao_ee04";
+const char *kFile = "esp32-photoframe-seeedstudio_xiao_ee04.bin";
+const std::string kUrl = std::string(MARCO_ASSET_ROOT) + kTag + "/" + kFile;
+const std::string kDigest = "sha256:" + std::string(62, '0') + "af";
 
-Parsed ParseRelease(const std::string &json, const char *board = "reterminal_e1002",
-                    size_t url_len = 256)
+std::string Release(std::string tag = kTag, std::string name = kFile, std::string url = kUrl,
+                    std::string digest = kDigest)
 {
-    char version[32] = "unset";
-    char url[256] = "unset";
-    Parsed p;
-    p.ok = ota_release_parse(json.c_str(), board, version, sizeof(version), url, url_len);
-    p.version = version;
-    p.url = url;
-    return p;
+    return R"({"tag_name":")" + tag + R"(","assets":[{"name":"SHA256SUMS"},{"name":")" + name +
+           R"(","size":12345,"browser_download_url":")" + url + R"(","digest":")" + digest +
+           R"("}]})";
 }
 
-std::string Asset(const std::string &name, const std::string &url)
+TEST(OtaReleaseParse, SelectsOnlyMiMarcoBoardAsset)
 {
-    return R"({"name":")" + name + R"(","size":1234,"browser_download_url":")" + url + "\"}";
-}
-
-const char *kBase = "https://github.com/aitjcize/esp32-photoframe/releases/download/v2.21.0/";
-
-// --- release parsing -----------------------------------------------------------
-
-TEST(OtaReleaseParse, PicksThisBoardsBinary)
-{
-    std::string json =
-        std::string(R"({"tag_name":"v2.21.0","assets":[)") +
-        Asset("esp32-photoframe-reterminal_e1002-merged.bin", std::string(kBase) + "merged.bin") +
-        "," + Asset("esp32-photoframe-reterminal_e1003.bin", std::string(kBase) + "e1003.bin") +
-        "," + Asset("esp32-photoframe-reterminal_e1002.bin", std::string(kBase) + "e1002.bin") +
-        "]}";
-    Parsed p = ParseRelease(json);
-    ASSERT_TRUE(p.ok);
-    EXPECT_EQ(p.version, "v2.21.0");
-    EXPECT_EQ(p.url, std::string(kBase) + "e1002.bin");
-}
-
-TEST(OtaReleaseParse, BoardNameMustMatchExactly)
-{
-    std::string json = std::string(R"({"tag_name":"v1","assets":[)") +
-                       Asset("esp32-photoframe-reterminal_e1002x.bin", "https://x/a") + "," +
-                       Asset("ESP32-PHOTOFRAME-RETERMINAL_E1002.BIN", "https://x/b") + "]}";
-    EXPECT_FALSE(ParseRelease(json).ok);
-}
-
-// Firmware over plain http would arrive without TLS; a cut-off address would
-// download nothing sensible
-TEST(OtaReleaseParse, SkipsAssetsWithUnusableAddresses)
-{
-    const std::string name = "esp32-photoframe-reterminal_e1002.bin";
-    std::string json = std::string(R"({"tag_name":"v3","assets":[)") +
-                       Asset(name, "http://insecure/fw.bin") + "," + R"({"name":")" + name +
-                       R"(","browser_download_url":7},)" + R"({"name":")" + name + R"("},)" +
-                       Asset(name, "https://ok/fw.bin") + "]}";
-    Parsed p = ParseRelease(json);
-    ASSERT_TRUE(p.ok);
-    EXPECT_EQ(p.url, "https://ok/fw.bin");
-
-    std::string only_http =
-        std::string(R"({"tag_name":"v3","assets":[)") + Asset(name, "http://x/fw.bin") + "]}";
-    EXPECT_FALSE(ParseRelease(only_http).ok);
-}
-
-TEST(OtaReleaseParse, AddressMustFitTheBuffer)
-{
-    const std::string name = "esp32-photoframe-reterminal_e1002.bin";
-    std::string url = "https://h/" + std::string(30, 'a');  // 40 characters
-    std::string json = std::string(R"({"tag_name":"v3","assets":[)") + Asset(name, url) + "]}";
-    EXPECT_FALSE(ParseRelease(json, "reterminal_e1002", url.size()).ok);
-    Parsed p = ParseRelease(json, "reterminal_e1002", url.size() + 1);
-    ASSERT_TRUE(p.ok);
-    EXPECT_EQ(p.url, url);
-}
-
-TEST(OtaReleaseParse, MalformedResponsesFail)
-{
-    for (const char *json : {
-             "not json",
-             "",
-             R"({"assets":[]})",
-             R"({"tag_name":5,"assets":[]})",
-             R"({"tag_name":"v1"})",
-             R"({"tag_name":"v1","assets":{}})",
-             R"({"tag_name":"v1","assets":[]})",
-             R"({"tag_name":"v1","assets":[{"name":1},"x"]})",
-         }) {
-        EXPECT_FALSE(ParseRelease(json).ok) << json;
+    ota_release_t r = {};
+    ASSERT_TRUE(ota_release_parse(Release().c_str(), kBoard, &r));
+    EXPECT_STREQ(r.version, kTag);
+    EXPECT_EQ(r.url, kUrl);
+    EXPECT_EQ(r.size, 12345u);
+    EXPECT_EQ(r.digest[31], 0xaf);
+    EXPECT_FALSE(ota_release_parse(Release().c_str(), "seeedstudio_xiao_ee02", &r));
+    for (auto json :
+         {Release(kTag, "esp32-photoframe-seeedstudio_xiao_ee04-merged.bin"),
+          Release(kTag, kFile, "https://other.invalid/app.bin"),
+          Release(kTag, kFile, "http" + kUrl.substr(5)), Release(kTag, kFile, kUrl + "/extra"),
+          Release(kTag, kFile, kUrl, ""), Release(kTag, kFile, kUrl, kDigest.substr(1)),
+          Release(kTag, kFile, kUrl, kDigest.substr(0, 70) + "x"), Release("v2.26.0-marco.11"),
+          Release("v2.26.0"), Release(std::string(50, 'v')),
+          "{\"draft\":true," + Release().substr(1),
+          "{\"prerelease\":true," + Release().substr(1)}) {
+        EXPECT_FALSE(ota_release_parse(json.c_str(), kBoard, &r)) << json;
     }
 }
 
-TEST(OtaReleaseParse, LongTagIsCutToTheVersionBuffer)
+TEST(OtaReleaseParse, RejectsInvalidMetadata)
 {
-    std::string tag(50, 'v');
-    std::string json = R"({"tag_name":")" + tag + R"(","assets":[)" +
-                       Asset("esp32-photoframe-b.bin", "https://x/fw.bin") + "]}";
-    Parsed p = ParseRelease(json, "b");
-    ASSERT_TRUE(p.ok);
-    EXPECT_EQ(p.version, tag.substr(0, 31));
+    ota_release_t r = {};
+    for (const char *json : {"not json", "", R"({"assets":[]})", R"({"tag_name":5,"assets":[]})",
+                             R"({"tag_name":"v2.26.0-marco.10","assets":[{"name":1},"x"]})"}) {
+        EXPECT_FALSE(ota_release_parse(json, kBoard, &r));
+    }
+}
+
+TEST(OtaReleaseParse, ComparesDownloadedImageBeforeTrial)
+{
+    ota_release_t r = {};
+    ASSERT_TRUE(ota_release_parse(Release().c_str(), kBoard, &r));
+    uint8_t digest[32] = {};
+    EXPECT_FALSE(ota_release_matches(&r, 12345, digest, kTag, kBoard, kBoard));
+    digest[31] = 0xaf;
+    EXPECT_TRUE(ota_release_matches(&r, 12345, digest, kTag, kBoard, kBoard));
+    EXPECT_FALSE(ota_release_matches(&r, 12344, digest, kTag, kBoard, kBoard));
+    EXPECT_FALSE(ota_release_matches(&r, 12345, digest, "v2.26.0-marco.1", kBoard, kBoard));
+    EXPECT_FALSE(ota_release_matches(&r, 12345, digest, kTag, "", kBoard));
+    EXPECT_FALSE(ota_release_matches(&r, 12345, digest, kTag, "seeedstudio_xiao_ee02", kBoard));
+}
+
+TEST(MarcoVersion, NumericBuildOrderAndStrictReleaseTags)
+{
+    EXPECT_LT(version_compare("v2.26.0-marco.9", kTag), 0);
+    EXPECT_GT(version_compare(kTag, "v2.26.0-marco.5"), 0);
+    EXPECT_LT(version_compare(kTag, "v2.26.1-marco.1"), 0);
+    EXPECT_EQ(version_compare(kTag, kTag), 0);
+    EXPECT_NE(version_compare(kTag, "v2.26.0"), 0);
+    EXPECT_TRUE(version_is_marco(kTag));
+    for (const char *tag : {"v2.26.0", "v2.26.0-marco.-2", "v2.26.0-marco.0002",
+                            "v2.26.0-marco.4/b", "v2.26.0-marco.4x", "v2.26.0-marco.9999999999",
+                            "dev-1", "v2.26.0-marco.", "v.2.3-marco.7", "2.26.0-marco.6"})
+        EXPECT_FALSE(version_is_marco(tag));
 }
 
 // --- automatic installs -----------------------------------------------------

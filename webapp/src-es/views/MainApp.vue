@@ -14,7 +14,9 @@ const sections = [
   ["ajustes", "Ajustes"],
 ];
 const section = ref(
-  sections.some((x) => x[0] === query.get("vista")) ? query.get("vista") : "editar"
+  query.get("vista") === "actualizar" || sections.some((x) => x[0] === query.get("vista"))
+    ? query.get("vista")
+    : "editar"
 );
 const embedded = window.parent !== window;
 const loaded = ref(false),
@@ -171,9 +173,9 @@ onUnmounted(() => {
           />
           <p v-else>No se detecta almacenamiento para los álbumes.</p>
         </div>
-        <div v-show="loaded && section === 'ajustes'">
-          <SettingsPanel />
-          <OtaUpdate class="mt-6" />
+        <div v-show="loaded && (section === 'ajustes' || section === 'actualizar')">
+          <SettingsPanel v-show="section === 'ajustes'" />
+          <OtaUpdate class="mt-6" :quick="section === 'actualizar'" />
           <a v-if="!embedded" href="/original" class="original-link">Interfaz original en inglés</a>
         </div>
       </div>

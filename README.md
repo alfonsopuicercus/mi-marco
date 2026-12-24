@@ -1,190 +1,48 @@
-# ESP32 PhotoFrame
+# Mi marco
 
-Firmware for ESP32-based e-paper photo frames from Waveshare, Seeed Studio and M5Stack. It replaces the stock firmware with a web interface, a REST API and **significantly better image quality**.
+Marco de fotos de tinta electrónica en español para **Seeed Studio XIAO ePaper Display Board EE04, ESP32-S3 y Spectra 6 de 7,3 pulgadas (800 × 480)**. La página y el editor se ejecutan en el marco y en el navegador del teléfono. Una vez configurado el wifi, funciona sin ordenador y sin una aplicación de pago.
 
-![PhotoFrame](.img/esp32-photoframe.png)
+## Uso en el iPhone
 
-## Key Features
+Abre [Mi marco](http://photoframe.local/) en Safari desde la misma red wifi. Puedes usar Compartir → Añadir a pantalla de inicio.
 
-- 🎨 **Superior Image Quality**: dithering with the panel's measured colors, calibrated for your own display, on color and grayscale panels
-- 🔋 **Smart Power Management**: deep sleep for months of battery life, or always-on for Home Assistant
-- 📁 **Flexible Image Sources**: rotate through photos stored on the frame, or fetch a new picture from a URL on a schedule
-- 🌐 **Web Interface**: drag-and-drop uploads, gallery, settings and battery status
-- 📱 **Mobile App**: [companion app](https://github.com/aitjcize/esp32-photoframe-app) for WiFi setup, image processing and AI generation
-- 🖼️ **Image Server**: [companion server](https://github.com/aitjcize/esp32-photoframe-server) with Google Photos, Immich, Synology Photos, Unsplash, Pexels, Telegram and AI generation, plus date/time and weather overlays
-- 🏠 **Home Assistant**: [companion integration](https://github.com/aitjcize/ha-esp32-photoframe)
-- ⬆️ **Firmware Updates**: over the air from GitHub releases, optionally automatic
-- 🔌 **REST API**: full programmatic control ([API docs](docs/API.md))
+- **Añadir fotos** permite elegir varias. Ajusta cada foto con **Encuadre** y **Ajustar el recorte**. Avanza con **Siguiente** y vuelve con **Anterior**. La vista previa aproxima las seis tintas del panel. Guarda el lote cuando hayas revisado la última foto.
+- **Aplicar a todas** pide confirmación antes de copiar el encuadre actual a todo el lote, incluidos los recortes anteriores. Después, cada foto se puede volver a ajustar por separado.
+- **Editar foto y color** abre el editor individual con controles de luz, color y recorte. El cargador rápido usa los ajustes de procesamiento guardados en el marco.
+- **Álbumes** permite elegir una foto para mostrarla, fijarla o eliminarla. **Eliminar del álbum → Eliminar foto** borra la copia de ese álbum. La pantalla puede conservar la imagen hasta el próximo cambio. El original del teléfono y las demás copias se mantienen.
+- **Ajustes** permite seleccionar álbumes, orden aleatorio o secuencial y horario diario o intervalo fijo.
 
-## Supported Hardware
+## Actualización por wifi
 
-| Board | Display | Storage | Board Name | Support |
-|-------|---------|---------|------------|---------|
-| [Waveshare PhotoPainter](https://www.waveshare.com/wiki/ESP32-S3-PhotoPainter) | 7.3" 6-color | SD card (SDIO) | `waveshare_photopainter_73` | Official |
-| [Seeed Studio XIAO EE02](https://www.seeedstudio.com/XIAO-ePaper-DIY-Kit-EE02-for-13-3-Spectratm-6-E-Ink.html) | 13.3" 6-color | Internal flash | `seeedstudio_xiao_ee02` | Official |
-| [Seeed Studio XIAO EE03](https://wiki.seeedstudio.com/getting_started_with_ee03/) | 10.3" 16-level grayscale\* | Internal flash | `seeedstudio_xiao_ee03` | |
-| &nbsp;&nbsp;└ ED103TC2 (Seeed's, the default) | | | | Community |
-| &nbsp;&nbsp;└ ES103TC1 | | | | Community |
-| [Seeed Studio XIAO EE04](https://www.seeedstudio.com/XIAO-ePaper-EE04-DIY-Bundle-Kit.html) | 7.3" 6-color or 7.5" grayscale\* | Internal flash | `seeedstudio_xiao_ee04` | |
-| &nbsp;&nbsp;└ 7.3" Spectra 6, 50-pin (the default) | | | | Community |
-| &nbsp;&nbsp;└ 7.5" 4-level gray, 24-pin | | | | Untested |
-| &nbsp;&nbsp;└ 7.5" black and white, 24-pin | | | | [Community](https://github.com/aitjcize/esp32-photoframe/issues/169#issuecomment-7438845361) |
-| [Seeed Studio reTerminal E1001](https://wiki.seeedstudio.com/getting_started_with_reterminal_e1001/) | 7.5" 4-level grayscale | SD card (SPI) + Internal flash | `seeedstudio_reterminal_e1001` | Community |
-| [Seeed Studio reTerminal E1002](https://www.seeedstudio.com/reTerminal-E1002-p-6533.html) | 7.3" 6-color | SD card (SPI) + Internal flash | `seeedstudio_reterminal_e1002` | Official |
-| [Seeed Studio reTerminal E1003](https://www.seeedstudio.com/reTerminal-E1003-p-6731.html) | 10.3" 16-level grayscale | SD card (SPI) + Internal flash | `seeedstudio_reterminal_e1003` | Official |
-| [Seeed Studio reTerminal E1004](https://www.seeedstudio.com/reTerminal-E1004-p-6692.html) | 13.3" 6-color | SD card (SPI) + Internal flash | `seeedstudio_reterminal_e1004` | Official |
-| [M5Stack M5Paper v1.1](https://docs.m5stack.com/en/core/m5paper_v1.1) | 4.7" 16-level grayscale | SD card (SPI) | `m5stack_m5paper_v11` | Community |
-| [Generic ESP32-S3 + Waveshare e-Paper HAT](docs/BOARDS.md#generic-esp32-s3--waveshare-e-paper-hat) | 7.3" 6-color or 7.5" grayscale\* | Internal flash | `generic_esp32s3` | |
-| &nbsp;&nbsp;└ 7.3" Spectra 6 (the default) | | | | Untested |
-| &nbsp;&nbsp;└ 7.5" 4-level gray | | | | Untested |
-| &nbsp;&nbsp;└ 7.5" black and white | | | | Untested |
+En **Ajustes → Actualizar Mi marco → Buscar**, el marco consulta la [última versión](https://github.com/alfonsopuicercus/mi-marco/releases/latest) por internet. Pulsa **Instalar** cuando estés listo. Mantén el marco enchufado y espera a que se reinicie antes de recargar la página. Deja desactivada la actualización automática si prefieres decidir cuándo instalar.
 
-\* A driver board that takes more than one panel: you pick yours in the web flasher, or later under **Settings > General > Panel**. See [Choosing the panel](docs/BOARDS.md#choosing-the-panel).
+Una versión anterior a `v2.26.0-marco.5` puede apuntar al proyecto original. Para migrar desde una versión compatible con las mismas particiones, descarga **esp32-photoframe-seeedstudio_xiao_ee04.bin** desde [Versiones](https://github.com/alfonsopuicercus/mi-marco/releases). Tras guardar una copia privada del dispositivo, usa **Todos los ajustes → Instalar desde un archivo**. Este archivo contiene únicamente la aplicación para la ranura OTA. La instalación inicial de una placa vacía requiere también el cargador y las particiones.
 
-- **Official**: I own the board and test changes on it.
-- **Community**: I don't have the board. Support was built from its documentation and is tested by users who have one, so a release can break it without my noticing; please [open an issue](https://github.com/aitjcize/esp32-photoframe/issues) if it does.
-- **Untested**: built from the panel's documentation, but nobody has reported it working yet. If you have one, please [open an issue](https://github.com/aitjcize/esp32-photoframe/issues) with what you see.
+El marco comprueba la URL del repositorio, placa, versión, tamaño y SHA-256 del archivo contra los datos de GitHub recibidos por HTTPS. La versión anterior queda como respaldo durante el arranque de prueba. La comprobación de salud dura cinco minutos. El origen de confianza es la cuenta del repositorio y su flujo de publicación. Protege el acceso a la cuenta y revisa los cambios antes de incorporarlos a `main`.
 
-Sensors, storage and known issues for each board are in [Board Notes](docs/BOARDS.md). Want a board added, or moved to Official? See [Donate a board](#donate-a-board-). Your driver board takes a panel that isn't listed? Panel support can be added on request: [open an issue](https://github.com/aitjcize/esp32-photoframe/issues/new) naming the board and the panel (its model number, usually printed on the panel's ribbon cable).
+## Desarrollo
 
-## Getting Started
+El código procede de [ESP32 PhotoFrame v2.26.0](https://github.com/aitjcize/esp32-photoframe/tree/4a1a3b9b6fcfca4a9a710a3ea800f2b327267212) de Wei-Ning Huang. Conserva su [licencia MIT](LICENSE) y la [documentación original](README.upstream.md). Las descargas de firmware del proyecto original sustituyen esta versión en español.
 
-### 1. Flash the firmware
+| Ruta | Contenido |
+| --- | --- |
+| `marco/app.js`, `marco/page.html` | Inicio, importación, álbumes y horarios |
+| `webapp/src-es/` | Editor y ajustes avanzados en español |
+| `webapp/src/` | Interfaz original y componentes comunes |
+| `main/` | Servidor, pantalla, rotación y actualización |
+| [Flujo de publicación](.github/workflows/mi-marco.yml) | Entorno de compilación, pruebas y publicación para EE04 |
 
-**[🌐 Flash from your browser](https://aitjcize.github.io/esp32-photoframe/#flash)** (Chrome, Edge or Opera). Your settings and WiFi are kept unless you tick "Erase device".
+Con Node 22 y las dependencias de desarrollo de Canvas instaladas, ejecuta desde la raíz del proyecto los siguientes comandos. Las pruebas del navegador usan un marco simulado.
 
-### 2. Connect it to WiFi
+```sh
+(cd webapp && npm ci && npm test && npm run build && npx playwright install chromium webkit)
+node marco/build.mjs
+node --test --test-concurrency=1 marco/*.test.mjs
+MARCO_WEBKIT=1 node --test --test-concurrency=1 marco/*.test.mjs
+make test-host
+make check-tla
+```
 
-The frame starts a setup hotspot and shows a **Scan to connect WiFi** QR code. Either:
+Regenera `marco/index.html` con `node marco/build.mjs` después de cambiar la página. Prueba los cambios en una rama antes de fusionarla. Al subir a `main`, [GitHub Actions](https://github.com/alfonsopuicercus/mi-marco/actions) compila la aplicación con ESP-IDF, ejecuta las pruebas y publica una versión si se cumplen las comprobaciones. El número de compilación es el número de ejecución del flujo más cinco. Una ejecución fallida puede dejar un salto en la numeración. Para volver a una versión del código, revierte el cambio en un nuevo commit de `main` y deja que se genere una versión superior.
 
-- use the **ESP Frame** app ([App Store](https://apps.apple.com/tw/app/esp-frame/id6762510995?l=en-GB), [Google Play](https://play.google.com/store/apps/details?id=com.aitjcize.espframe)): tap **+** and follow the steps, or
-- scan the QR code with your phone's camera to join the hotspot, then pick your network on the setup page that opens.
-
-The frame only joins 2.4 GHz networks. [WiFi Setup](docs/WIFI_SETUP.md) has the details, setup from an SD card, and how to change the network later.
-
-**No WiFi where the frame hangs?** Choose **Hotspot** on the setup page instead. The frame then joins no network: press its wake button and it starts its own hotspot, which your phone remembers from setup, and serves the web interface at `http://192.168.4.1`. The picture stays on the screen. It rotates the photos stored on it, and takes its clock from your phone or computer when you open the web interface. Switch it to your WiFi later under **Settings > General**.
-
-### 3. Open the web interface
-
-Go to `http://photoframe.local` (or the frame's IP address) to upload photos and change settings. The frame is reachable while it is awake; press its wake button if it is sleeping.
-
-**Device password (optional):** off by default. Turn it on under **Settings > General > Advanced** to require a password for the web interface and the API. The image server, the Home Assistant integration and the app then need the same password. It keeps casual visitors on a shared network out; it is not strong protection, since it travels over plain HTTP. See [API.md → Authentication](docs/API.md#authentication), which also explains how to clear a forgotten password.
-
-### Buttons
-
-| Board | Wake | Rotate | Clear |
-|-------|------|--------|-------|
-| Waveshare PhotoPainter | BOOT button | KEY button | — |
-| Seeed Studio XIAO EE02 / EE03 / EE04 | Button 3 | Button 1 | Button 2 |
-| Seeed Studio reTerminal E1001 / E1002 / E1003 | Green button | Left button | Right button |
-| Seeed Studio reTerminal E1004 | Refresh button | Right button | Left button |
-| M5Stack M5Paper | Centre (push) button | Left button | Right button (awake only) |
-| Generic ESP32-S3 | BOOT button | — | — |
-
-- **Wake**: wakes the frame and keeps it awake with the web interface running
-- **Rotate**: shows the next image (from deep sleep: wakes, rotates, sleeps again)
-- **Clear**: clears the display to white (from deep sleep: wakes, clears, sleeps again)
-
-**Setting up WiFi again**: for a new network or a changed password, hold the Wake button for 5 seconds while the frame is awake (press it once first if the frame is sleeping). The frame forgets only its WiFi network and password (and leaves hotspot mode), keeps every other setting, and restarts into the setup hotspot from [step 2](#2-connect-it-to-wifi). On a frame in hotspot mode this is also how another phone gets in: setting it up again as a hotspot keeps the new QR code's password.
-
-## Power and Rotation
-
-**Deep sleep (default)**: the frame sleeps between scheduled rotations and button presses, and a battery lasts months. The web interface is reachable only while it is awake. **Always-on** (deep sleep off in **Settings > General**) keeps it reachable, which suits Home Assistant, but a battery lasts days to weeks.
-
-**Auto rotate** (**Settings > Auto Rotate**) shows a new picture on a schedule, in your time zone (set in **Settings > General**):
-
-- **Storage** rotates through photos stored on the frame (SD card or internal flash), randomly or in order. Random shows every photo in the enabled albums once before any repeats.
-- **URL** fetches a picture from a URL, such as the [image server](https://github.com/aitjcize/esp32-photoframe-server). A failed fetch keeps the current picture and shows the error in the settings. A sleeping frame whose fetches keep failing backs off, from 5 minutes up to 6 hours, rather than spending battery on every scheduled wake; a successful fetch or a button press resets it.
-
-**Low battery badge**: when the battery drops below the threshold in **Settings > Power** (10% by default), a small empty-battery icon appears in the picture's top-right corner. It is never shown on USB power or while charging, and can be turned off.
-
-**Firmware updates**: the frame checks GitHub for a new release once a day; install it from the **Firmware Update** card at the bottom of the web interface. With **Update firmware automatically** on (off by default), a sleeping frame installs a release on a scheduled wake after showing the next picture, but waits for a later day if the battery is below 3.6 V. Firmware that keeps crashing after an update is rolled back, and the frame won't install that version on its own again.
-
-## AI Image Generation 🤖
-
-The web interface can generate images from a text prompt with OpenAI (GPT Image) or Google Gemini (Nano Banana). Generation runs in your browser with your own API key, then the image is uploaded to the frame. Add your keys in **Settings > AI Generation**.
-
-## Image Quality
-
-**🎨 [Try the Interactive Demo](https://aitjcize.github.io/esp32-photoframe/)** - Drag the slider to compare algorithms in real-time with your own images!
-
-<table>
-<tr>
-<td align="center"><b>Original Image</b></td>
-<td align="center"><b>Stock Algorithm<br/>(on computer)</b></td>
-<td align="center"><b>Stock Algorithm<br/>(on device)</b></td>
-<td align="center"><b>Our Algorithm<br/>(on device)</b></td>
-</tr>
-<tr>
-<td><a href="https://github.com/aitjcize/esp32-photoframe/raw/refs/heads/main/.img/sample.jpg"><img src=".img/sample.jpg" width="200"/></a></td>
-<td><a href="https://github.com/aitjcize/esp32-photoframe/raw/refs/heads/main/.img/stock_algorithm_on_computer.bmp"><img src=".img/stock_algorithm_on_computer.bmp" width="200"/></a></td>
-<td><a href="https://github.com/aitjcize/esp32-photoframe/raw/refs/heads/main/.img/stock_algorithm.bmp"><img src=".img/stock_algorithm.bmp" width="200"/></a></td>
-<td><a href="https://github.com/aitjcize/esp32-photoframe/raw/refs/heads/main/.img/our_algorithm.png"><img src=".img/our_algorithm.png" width="200"/></a></td>
-</tr>
-<tr>
-<td align="center">Source JPEG</td>
-<td align="center">Theoretical palette<br/>(looks OK on screen)</td>
-<td align="center">Theoretical palette<br/>(washed out on device)</td>
-<td align="center">Measured palette<br/>(accurate colors)</td>
-</tr>
-</table>
-
-**Why Our Algorithm is Better:**
-
-- ✅ **Accurate Color Matching**: Uses actual measured e-paper colors
-- ✅ **Automatic Calibration**: Built-in palette calibration tool adapts to your specific display
-- ✅ **Better Dithering**: Floyd-Steinberg algorithm with measured palette produces more natural color transitions
-- ✅ **No Over-Saturation**: Avoids the washed-out appearance of theoretical palette matching
-
-The measured palette accounts for the fact that e-paper displays show darker, more muted colors than pure RGB values. By dithering with these actual colors, the firmware makes better decisions about which palette color to use for each pixel, resulting in images that look significantly better on the physical display. The automatic calibration feature allows you to measure and optimize the palette for your specific device.
-
-📖 **[Read the technical deep-dive on measured color palettes →](docs/MEASURED_PALETTE.md)**
-
-## Companion Projects
-
-| Project | Description |
-|---------|-------------|
-| [**ha-esp32-photoframe**](https://github.com/aitjcize/ha-esp32-photoframe) | Home Assistant integration for control, monitoring, and automation |
-| [**esp32-photoframe-server**](https://github.com/aitjcize/esp32-photoframe-server) | Image server aggregating many photo sources — Gallery uploads, Google Photos, Immich, Synology Photos, Unsplash, Pexels, Telegram bot, URL proxy, and AI generation (OpenAI/Gemini) — with date/time & weather overlays and smart collage. Can be run as a Home Assistant add-on. |
-| [**esp32-photoframe-app**](https://github.com/aitjcize/esp32-photoframe-app) | Mobile companion app for WiFi provisioning and device control. iOS: [App Store](https://apps.apple.com/tw/app/esp-frame/id6762510995?l=en-GB) (USD 2.99, to offset Apple's USD 99/yr developer fee). Android: [Google Play](https://play.google.com/store/apps/details?id=com.aitjcize.espframe) (free); join the [beta testers Google Group](https://groups.google.com/g/esp32-photoframe-app-testers) for early access to new features. |
-| [**epaper-image-convert**](https://github.com/aitjcize/epaper-image-convert) | CLI tool & npm library for e-paper image conversion with advanced dithering |
-
-**Third party:** the [Puppet](https://github.com/balloob/home-assistant-addons/tree/main/puppet) Home Assistant add-on renders a dashboard as an image; use its URL as the frame's auto rotate URL.
-
-## Troubleshooting
-
-- **Can't find the WiFi network / won't connect**: the frame only supports 2.4 GHz networks.
-- **"Wi-Fi password rejected" on the screen**: the network turned down the saved password and the frame keeps retrying it. If the password changed, hold the wake button for 5 seconds to set up WiFi again.
-- **SD card not detected**: format it as FAT32, or try another card.
-- **Device not detected when flashing**: put it in download mode (on the PhotoPainter: hold BOOT and press PWR).
-- **Frame restarted on its own**: if the firmware crashed, **Settings > Maintenance > Last Crash** has a one-line record; **Copy Report** copies it for a bug report.
-- **Board-specific issues**: see [Board Notes](docs/BOARDS.md#known-issues).
-
-## For Developers
-
-- **Building from source and flashing from the command line**: [DEV.md](docs/DEV.md)
-- **REST API**: [API.md](docs/API.md)
-- **Building your own image server**: the URL rotation fetch protocol (headers, authentication, `ETag` / `304` caching) is in [API.md → URL Rotation Fetch](docs/API.md#url-rotation-fetch)
-- **Batch processing and a local image server**: the Node.js CLI in [process-cli](process-cli/README.md)
-- **Image conversion library**: [epaper-image-convert](https://github.com/aitjcize/epaper-image-convert)
-- **Decoding a crash report**: [DEV.md → Decoding a crash report](docs/DEV.md#decoding-a-crash-report)
-
-## Donate a board 🎁
-
-Adding a board is far easier, and keeping it working far more reliable, with the hardware on my desk. If you'd like a board supported, or a Community board moved to Official, consider donating one: [open an issue](https://github.com/aitjcize/esp32-photoframe/issues/new) naming the board and saying you'd like to donate it, and I'll follow up there on where to send it.
-
-## Support
-
-If you find this project useful, consider buying me a coffee! ☕
-
-[![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20A%20Coffee-ffdd00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/aitjcize)
-
-## License
-
-MIT. See [LICENSE](LICENSE). The project started from Waveshare's ESP32-S3-PhotoPainter sample code.
-
-## Credits
-
-- Original PhotoPainter sample: Waveshare ESP32-S3-PhotoPainter
-- E-paper drivers: Waveshare
-- ESP-IDF: Espressif Systems
+La compilación usa archivos del repositorio. Mantén fuera de Git las copias completas de la memoria flash, fotos personales, contraseñas y ajustes privados. Usa el marco solo dentro de una red de confianza.

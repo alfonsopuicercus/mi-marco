@@ -240,7 +240,9 @@ typedef enum { IP_MODE_DHCP = 0, IP_MODE_STATIC = 1 } ip_mode_t;
 #define NVS_LAST_CRASH_KEY "last_crash"
 
 // OTA Configuration
-#define GITHUB_API_URL "https://api.github.com/repos/aitjcize/esp32-photoframe/releases/latest"
+#define MARCO_REPOSITORY "alfonsopuicercus/mi-marco"
+#define GITHUB_API_URL "https://api.github.com/repos/" MARCO_REPOSITORY "/releases/latest"
+#define MARCO_ASSET_ROOT "https://github.com/" MARCO_REPOSITORY "/releases/download/"
 // Automatic updates (auto_update setting) skip a frame on battery below this
 // voltage and retry at the next daily check. Voltage, not percentage: the
 // percentage some boards report is unreliable.

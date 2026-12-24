@@ -31,6 +31,7 @@
 #include "ota_wake.h"
 #include "periodic_tasks.h"
 #include "power_manager.h"
+#include "psa/crypto.h"
 #include "version.h"
 #include "wifi_manager.h"
 
@@ -53,7 +54,7 @@ static const char s_board_marker[] = OTA_BOARD_MARKER BOARD_HAL_NAME;
 
 static SemaphoreHandle_t ota_status_mutex = NULL;
 static bool update_available = false;
-static char firmware_url[256] = "";
+static ota_release_t checked_release;
 
 // ota_check_task flags
 #define OTA_CHECK_AUTOMATIC (1u << 0)  // the daily or boot check, not a user's "Check"
@@ -132,8 +133,7 @@ static esp_err_t http_event_handler(esp_http_client_event_t *evt)
 // stops a runaway read.
 #define GITHUB_RESPONSE_MAX_LEN (256 * 1024)
 
-static esp_err_t fetch_github_release_info(char *latest_version, size_t version_len,
-                                           char *download_url, size_t url_len)
+static esp_err_t fetch_github_release_info(ota_release_t *release)
 {
     esp_err_t err = ESP_FAIL;
     char *response_buffer = NULL;
@@ -248,15 +248,13 @@ static esp_err_t fetch_github_release_info(char *latest_version, size_t version_
     ESP_LOGI(TAG, "Release metadata: %d bytes%s", response_len,
              content_length == 0 ? " (chunked)" : "");
 
-    if (!ota_release_parse(response_buffer, BOARD_HAL_NAME, latest_version, version_len,
-                           download_url, url_len)) {
+    if (!ota_release_parse(response_buffer, BOARD_HAL_NAME, release)) {
         err = ESP_FAIL;
         goto cleanup;
     }
 
     err = ESP_OK;
-    ESP_LOGI(TAG, "Latest version: %s", latest_version);
-    ESP_LOGI(TAG, "Download URL: %s", download_url);
+    ESP_LOGI(TAG, "Latest version: %s", release->version);
 
 cleanup:
     if (response_buffer) {
@@ -315,11 +313,11 @@ static void ota_check_task(void *pvParameter)
 
     set_ota_state(OTA_STATE_CHECKING, NULL);
 
-    char latest_version[32] = {0};
-    char download_url[256] = {0};
-
-    esp_err_t err = fetch_github_release_info(latest_version, sizeof(latest_version), download_url,
-                                              sizeof(download_url));
+    // A failed check must not leave the previous version installable.
+    update_available = false;
+    ota_release_t found = {0};
+    esp_err_t err = fetch_github_release_info(&found);
+    const char *latest_version = found.version;
 
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "Failed to fetch release info");
@@ -333,7 +331,7 @@ static void ota_check_task(void *pvParameter)
                  latest_version);
         xSemaphoreGive(ota_status_mutex);
     }
-    snprintf(firmware_url, sizeof(firmware_url), "%s", download_url);
+    checked_release = found;
 
     int cmp = version_compare(ota_status.current_version, latest_version);
 
@@ -491,6 +489,40 @@ static void end_finish(void)
     }
 }
 
+// Verify precisely the bytes written to the inactive app slot. The ESP app's
+// own trailing hash covers a different range than the GitHub asset digest.
+static bool verify_download(const esp_partition_t *part, size_t size)
+{
+    uint8_t buffer[1024], digest[32];
+    char version[32] = {0};
+    size_t written = 0;
+    psa_hash_operation_t hash = PSA_HASH_OPERATION_INIT;
+    ota_board_scan_t scan;
+    ota_board_scan_init(&scan);
+    bool ok = false;
+    if (size != checked_release.size || size > part->size ||
+        psa_hash_setup(&hash, PSA_ALG_SHA_256) != PSA_SUCCESS)
+        return false;
+    for (size_t offset = 0; offset < size;) {
+        size_t n = size - offset < sizeof(buffer) ? size - offset : sizeof(buffer);
+        if (esp_partition_read(part, offset, buffer, n) != ESP_OK)
+            goto done;
+        if (!offset && ota_upload_check_header(buffer, n, esp_app_get_description()->project_name,
+                                               version, sizeof(version)) != OTA_UPLOAD_IMAGE_OK)
+            goto done;
+        ota_board_scan_feed(&scan, buffer, n);
+        if (psa_hash_update(&hash, buffer, n) != PSA_SUCCESS)
+            goto done;
+        offset += n;
+    }
+    ok = psa_hash_finish(&hash, digest, sizeof(digest), &written) == PSA_SUCCESS &&
+         written == sizeof(digest) &&
+         ota_release_matches(&checked_release, size, digest, version, scan.board, BOARD_HAL_NAME);
+done:
+    psa_hash_abort(&hash);
+    return ok;
+}
+
 static void ota_update_task(void *pvParameter)
 {
     ESP_LOGI(TAG, "Starting OTA update...");
@@ -503,8 +535,14 @@ static void ota_update_task(void *pvParameter)
         xSemaphoreGive(ota_status_mutex);
     }
 
+    const esp_partition_t *target = esp_ota_get_next_update_partition(NULL);
+    if (!target || checked_release.size > target->size) {
+        set_ota_state(OTA_STATE_ERROR, "Firmware validation failed");
+        vTaskDelete(NULL);
+        return;
+    }
     esp_http_client_config_t config = {
-        .url = firmware_url,
+        .url = checked_release.url,
         .crt_bundle_attach = esp_crt_bundle_attach,
         .timeout_ms = 30000,
         .keep_alive_enable = true,
@@ -514,6 +552,7 @@ static void ota_update_task(void *pvParameter)
 
     esp_https_ota_config_t ota_config = {
         .http_config = &config,
+        .partition.staging = target,
     };
 
     esp_https_ota_handle_t https_ota_handle = NULL;
@@ -555,6 +594,14 @@ static void ota_update_task(void *pvParameter)
         ESP_LOGE(TAG, "OTA perform failed: %s", esp_err_to_name(err));
         esp_https_ota_abort(https_ota_handle);
         set_ota_state(OTA_STATE_ERROR, "OTA update failed");
+        vTaskDelete(NULL);
+        return;
+    }
+
+    if (!esp_https_ota_is_complete_data_received(https_ota_handle) ||
+        !verify_download(target, esp_https_ota_get_image_len_read(https_ota_handle))) {
+        esp_https_ota_abort(https_ota_handle);
+        set_ota_state(OTA_STATE_ERROR, "Firmware validation failed");
         vTaskDelete(NULL);
         return;
     }
@@ -745,7 +792,7 @@ esp_err_t ota_check_for_update(bool *update_available_out, int timeout)
 
 esp_err_t ota_start_update(void)
 {
-    // Refused while a check is still writing firmware_url; reserved before the
+    // Refused while a check is still writing checked_release; reserved before the
     // task runs so ota_wait_for_install() sees the install at once
     if (ota_trial_pending()) {
         ESP_LOGW(TAG, "Not installing while firmware %s is on trial", ota_status.current_version);
@@ -982,7 +1029,7 @@ void ota_update_last_check_time(void)
 
 static esp_err_t ota_check_periodic_callback(void)
 {
-    // A second concurrent check would corrupt ota_status/firmware_url; the next
+    // A second concurrent check would corrupt ota_status/checked_release; the next
     // tick retries
     if (ota_status.state == OTA_STATE_CHECKING || ota_status.state == OTA_STATE_DOWNLOADING ||
         ota_status.state == OTA_STATE_INSTALLING) {

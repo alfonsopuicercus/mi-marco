@@ -37,3 +37,14 @@ demo/seeedstudio_reterminal_e1002
 
 # TLC and its state files (scripts/check_tla.sh)
 specs/.tools/
+
+# Local firmware and private device files
+*.bin
+*.epdgz
+*.pem
+*.key
+.env
+.env.*
+Backups/
+backups/
+*.log

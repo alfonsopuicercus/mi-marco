@@ -105,6 +105,15 @@ test("Edit and save photo with Spanish controls", async (t) => {
       f.locator(".marco-back").click(),
     ]);
     await page.locator("#grid .tile,#grid .empty strong").first().waitFor();
+    // Closing a WebKit page while one of the concurrent requests is in
+    // flight reports an access-control error. Wait for every visible tile.
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll("#grid .tile")].every(
+        (tile) =>
+          tile.getBoundingClientRect().top >= innerHeight ||
+          tile.querySelector("canvas, img"),
+      ),
+    );
   }
   const button = (name) => f.getByRole("button", { name, exact: true });
   const okWidth = async () =>
@@ -244,7 +253,9 @@ test("Edit and save photo with Spanish controls", async (t) => {
       "Quick uploads must use the processing settings saved in Spanish.",
     );
     await page.locator("#manage").click();
-    await f.locator('.gallery-preview img[src^="blob:"]').first().waitFor();
+    // Three items are visible here. Wait for the last preview, not just
+    // whichever thumbnail happened to decode first, before removing the iframe.
+    await f.locator('.gallery-preview img[src^="blob:"]').nth(2).waitFor();
     await f.locator(".marco-nav button").nth(1).waitFor();
     assert.equal(
       await f.locator(".marco-nav button").nth(1).getAttribute("aria-pressed"),
@@ -258,8 +269,30 @@ test("Edit and save photo with Spanish controls", async (t) => {
     await shot("palette");
     await okWidth();
     await goHome();
+    // A check never installs on its own. Exercise the real quick link and
+    // both error and success responses with the mock EE04 only.
+    mock.state.ota.current_version = "v2.26.0-marco.5";
+    mock.state.ota.release = "v2.26.0-marco.6";
+    mock.state.ota.checkFails = true;
+    mock.state.config.auto_update = false;
+    await page.locator("#gear:enabled").click();
+    await page.locator("#updates").click();
+    await button("Buscar").click();
+    await f.getByText(/No se han podido buscar actualizaciones/).waitFor();
+    assert.equal(await button("Instalar").count(), 0);
+    mock.state.ota.checkFails = false;
+    await button("Buscar").click();
+    await button("Instalar").waitFor();
+    await okWidth();
+    await shot("update");
+    assert.equal(mock.state.otaInstalls, 0);
+    await button("Instalar").click();
+    await f.getByText(/Actualización instalada/).waitFor();
+    assert.equal(mock.state.otaInstalls, 1);
+    assert.equal(mock.state.config.auto_update, false);
+    await goHome();
     // Finish the final thumbnail fetch before navigating away in WebKit.
-    await page.locator(".tile canvas").last().waitFor();
+    await page.locator(".tile canvas").nth(2).waitFor();
     await page.goto(origin + "/original");
     await page.getByText("Upload Image", { exact: false }).first().waitFor();
     assert.deepEqual(errors, []);

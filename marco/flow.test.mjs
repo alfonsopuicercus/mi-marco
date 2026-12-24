@@ -222,9 +222,11 @@ for (const mobile of [true, false]) {
         );
         await select(empty ? "General" : "Familia");
         await el("#picker").setInputFiles(samples);
-        await el("#destination").selectOption("Recuerdos");
         await el("#crop").selectOption(empty ? "fit" : "cover");
+        await el("#nextPhoto:enabled").click();
         await el("#savePhotos:enabled").waitFor();
+        assert.equal(await el("#crop").inputValue(), "fit");
+        await el("#destination").selectOption("Recuerdos");
         assert.equal(await el("#now").isChecked(), empty);
         await capture(empty ? "upload" : "upload-cover");
         await clickDone("#savePhotos");

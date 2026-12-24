@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 process.chdir(fileURLToPath(new URL(".", import.meta.url)));
 const js = (
   await build({
+    absWorkingDir: process.cwd(),
     entryPoints: ["app.js"],
     bundle: true,
     format: "iife",

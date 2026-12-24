@@ -2,7 +2,9 @@
 import { ref, computed, onMounted, onUnmounted } from "vue";
 import { useAppStore } from "../stores";
 
+defineProps({ quick: Boolean });
 const appStore = useAppStore();
+const requesting = ref(false);
 
 const currentVersion = ref("Cargando…");
 const latestVersion = ref("-");
@@ -26,7 +28,11 @@ const firmwareFileName = computed(
 
 let statusPollInterval = null;
 
-const updateAvailable = computed(() => otaState.value === "update_available");
+// A reboot may leave an older notification in NVS without an asset URL.
+// Always require a fresh successful check before offering an install.
+const updateAvailable = computed(
+  () => checkRequested.value && otaState.value === "update_available"
+);
 const checking = computed(() => otaState.value === "checking");
 const installing = computed(
   () => otaState.value === "downloading" || otaState.value === "installing"
@@ -83,7 +89,9 @@ const statusMessage = computed(() => {
     case "checking":
       return "Buscando actualizaciones…";
     case "update_available":
-      return `Versión ${latestVersion.value} disponible`;
+      return checkRequested.value
+        ? `Versión ${latestVersion.value} disponible. Mantén el marco enchufado mientras se actualiza.`
+        : "Pulsa Buscar para comprobar la última versión.";
     case "downloading":
       return "Descargando el firmware…";
     case "installing":
@@ -91,7 +99,7 @@ const statusMessage = computed(() => {
     case "uploading":
       return "Enviando el archivo al marco e instalándolo…";
     case "success":
-      return "Actualización instalada. El marco se reiniciará en unos segundos.";
+      return "Actualización instalada. Espera a que se reinicie el marco y vuelve a cargar la página.";
     case "error":
       return errorMessage.value || "No se ha podido actualizar el marco.";
     case "up_to_date":
@@ -121,7 +129,7 @@ const statusType = computed(() => {
 async function loadOTAStatus() {
   try {
     const response = await fetch("/api/ota/status");
-    if (!response.ok) return;
+    if (!response.ok) throw new Error("HTTP " + response.status);
 
     const data = await response.json();
 
@@ -133,6 +141,10 @@ async function loadOTAStatus() {
     errorMessage.value = otaReason(data.error_message) || "";
     rolledBackVersion.value = data.rolled_back_version || "";
   } catch (error) {
+    if (checkRequested.value && !installing.value) {
+      otaState.value = "error";
+      errorMessage.value = "No se ha podido consultar el estado. Comprueba el wifi y pulsa Buscar.";
+    }
     console.error("No se ha podido consultar el estado de la actualización.", error);
   }
 }
@@ -172,11 +184,19 @@ async function saveAutoUpdate(enabled) {
 }
 
 async function checkForUpdate() {
+  if (requesting.value || installing.value) return;
+  stopStatusPolling();
+  requesting.value = true;
   checkRequested.value = false;
+  otaState.value = "checking";
   try {
     const response = await fetch("/api/ota/check", { method: "POST" });
     if (!response.ok) {
       throw new Error(`HTTP ${response.status}`);
+    }
+    const result = await response.json();
+    if (result.status !== "success") {
+      throw new Error(result.message || "Failed to check for updates");
     }
     checkRequested.value = true;
 
@@ -188,10 +208,14 @@ async function checkForUpdate() {
   } catch (error) {
     errorMessage.value = "No se han podido buscar actualizaciones. " + otaReason(error.message);
     otaState.value = "error";
+  } finally {
+    requesting.value = false;
   }
 }
 
 async function installUpdate() {
+  if (requesting.value || !updateAvailable.value) return;
+  requesting.value = true;
   try {
     const response = await fetch("/api/ota/update", { method: "POST" });
     if (!response.ok) {
@@ -199,7 +223,7 @@ async function installUpdate() {
     }
     // A refused install still answers 200, with the frame's reason
     const result = await response.json().catch(() => ({}));
-    if (result.status === "error") {
+    if (result.status !== "success") {
       throw new Error(result.message || "El marco ha rechazado la actualización.");
     }
 
@@ -211,6 +235,8 @@ async function installUpdate() {
   } catch (error) {
     errorMessage.value = "No se ha podido instalar la actualización. " + otaReason(error.message);
     otaState.value = "error";
+  } finally {
+    requesting.value = false;
   }
 }
 
@@ -287,18 +313,22 @@ onUnmounted(() => {
   <v-card style="overflow: visible">
     <v-card-title class="d-flex align-center">
       <v-icon icon="mdi-cellphone-arrow-down" class="mr-2" />
-      Actualizar el firmware
+      Actualizar Mi marco
     </v-card-title>
 
     <v-card-text>
-      <v-alert type="warning" variant="tonal" class="mb-4">
-        <strong>El firmware oficial sustituirá Mi marco.</strong>
-        Si instalas una versión oficial de PhotoFrame, perderás esta interfaz en español. Para
-        conservarla, deja desactivadas las actualizaciones automáticas e instala solo archivos
-        preparados para Mi marco.
-      </v-alert>
-      <p class="text-body-2 text-grey mb-4">
-        Puedes consultar las versiones de GitHub sin instalar nada.
+      <p class="text-body-2 mb-4">
+        Pulsa <strong>Buscar</strong> para consultar las versiones de
+        <a
+          href="https://github.com/alfonsopuicercus/mi-marco/releases"
+          target="_blank"
+          rel="noopener noreferrer"
+          >Mi marco en GitHub</a
+        >.
+        <template v-if="!autoUpdate">
+          Tú decides cuándo instalar. El marco se reiniciará y conservará tus fotos y ajustes.
+        </template>
+        <template v-else>Las actualizaciones automáticas están activadas.</template>
       </p>
 
       <v-row align="center">
@@ -323,7 +353,13 @@ onUnmounted(() => {
         </v-col>
 
         <v-col cols="12" md="4" class="d-flex flex-wrap justify-end gap-2">
-          <v-btn variant="outlined" :loading="checking" class="mr-2" @click="checkForUpdate">
+          <v-btn
+            variant="outlined"
+            :disabled="requesting || installing || uploading"
+            :loading="checking"
+            class="mr-2"
+            @click="checkForUpdate"
+          >
             <v-icon icon="mdi-refresh" start />
             Buscar
           </v-btn>
@@ -332,6 +368,7 @@ onUnmounted(() => {
             v-if="updateAvailable"
             color="primary"
             :loading="installing"
+            :disabled="requesting || uploading"
             @click="installUpdate"
           >
             <v-icon icon="mdi-download" start />
@@ -341,18 +378,20 @@ onUnmounted(() => {
       </v-row>
 
       <v-switch
+        v-if="!quick || autoUpdate"
         v-model="autoUpdate"
         label="Actualizar el firmware automáticamente"
         color="primary"
         class="mt-2"
         :loading="savingAutoUpdate"
         :disabled="savingAutoUpdate"
-        hint="El marco buscará e instalará el firmware oficial una vez al día. Si está en reposo, lo hará al activarse según el horario, después de mostrar la siguiente foto."
+        hint="Al activar esta opción, el marco instalará las nuevas versiones de Mi marco sin pedir confirmación."
         persistent-hint
         @update:model-value="saveAutoUpdate"
       />
 
       <v-switch
+        v-if="!quick"
         v-model="showUpload"
         label="Instalar desde un archivo"
         color="primary"
@@ -362,14 +401,11 @@ onUnmounted(() => {
       />
 
       <v-expand-transition>
-        <div v-if="showUpload" class="mt-4">
+        <div v-if="showUpload && !quick" class="mt-4">
           <p class="text-body-2 mb-2">
-            Selecciona el archivo de Mi marco. Si prefieres volver a PhotoFrame, descarga
-            <code>{{ firmwareFileName }}</code> de la
-            <a href="https://github.com/aitjcize/esp32-photoframe/releases" target="_blank"
-              >página de versiones</a
-            >. Evita el archivo combinado («merged»). El marco se reiniciará y recuperará la versión
-            anterior si la nueva falla varias veces.
+            Selecciona <code>{{ firmwareFileName }}</code> de la versión de Mi marco para tu placa.
+            El archivo combinado («merged») no sirve. Instalar el firmware de otro proyecto
+            sustituiría la interfaz en español.
           </p>
           <div class="d-flex align-center ga-2">
             <v-file-input

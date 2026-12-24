@@ -2,6 +2,9 @@
 
 #include <stdbool.h>
 
+// Tags accepted from the Mi marco release channel, e.g. v2.26.0-marco.10.
+bool version_is_marco(const char *tag);
+
 // Compare firmware versions ("v1.2.3", "1.2.3", "dev-<hash>"): negative, zero
 // or positive as v1 is older than, the same as or newer than v2. A dev build is
 // older than any release; two dev builds compare as strings.
