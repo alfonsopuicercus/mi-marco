@@ -29,15 +29,23 @@ function change(name) {
   section.value = name;
   window.scrollTo(0, 0);
 }
+const fromHome = ref(false);
+const editingSaved = computed(() => uploader.value?.editingSaved);
+function editPhoto(photo, home = false) {
+  if (editingSaved.value || photo?.album !== appStore.selectedAlbum) return;
+  fromHome.value = home;
+  change("editar");
+  uploader.value?.editSaved(photo);
+}
+function closeEdit() {
+  if (fromHome.value) back();
+  else change("albumes");
+}
 function receive(event) {
-  if (
-    embedded &&
-    event.source === parent &&
-    event.origin === location.origin &&
-    event.data?.kind === "marco-file" &&
-    event.data.file instanceof File
-  )
+  if (!embedded || event.source !== parent || event.origin !== location.origin) return;
+  if (event.data?.kind === "marco-file" && event.data.file instanceof File)
     uploader.value?.processFile(event.data.file);
+  if (event.data?.kind === "marco-edit" && event.data.photo) editPhoto(event.data.photo, true);
 }
 const appStore = useAppStore();
 const settingsStore = useSettingsStore();
@@ -146,8 +154,8 @@ onUnmounted(() => {
   <v-app class="marco-suite">
     <v-main>
       <div class="marco-wrap">
-        <AppHeader @back="back" />
-        <nav class="marco-nav" aria-label="Herramientas">
+        <AppHeader :inert="uploader?.savingEdit" @back="back" />
+        <nav v-show="!editingSaved" class="marco-nav" aria-label="Herramientas">
           <button
             v-for="[key, name] in sections"
             :key="key"
@@ -165,10 +173,11 @@ onUnmounted(() => {
           aria-label="Conectando con el marco"
         />
         <div v-show="loaded && section === 'editar'">
-          <ImageUpload ref="uploader" />
+          <ImageUpload ref="uploader" @close-edit="closeEdit" />
         </div>
         <div v-show="loaded && section === 'albumes'">
           <AlbumGallery
+            @edit="editPhoto"
             v-if="appStore.systemInfo.sdcard_inserted || appStore.systemInfo.has_flash_storage"
           />
           <p v-else>No se detecta almacenamiento para los álbumes.</p>

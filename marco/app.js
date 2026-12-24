@@ -1,4 +1,9 @@
 import {
+  makeEditSource,
+  packEditable,
+} from "../webapp/src-es/utils/editSource.js";
+import { makeQuickRecipe } from "../webapp/src-es/utils/editRecipe.js";
+import {
   ELAPSED_MINUTES as durations,
   durationLabel,
   parseCron,
@@ -438,6 +443,7 @@ function choose(item, url, proof) {
     `<img id="large" class="preview" alt="Vista previa">
     <div id="photoActions">
       <button class="primary" id="display">Mostrar ahora</button>
+      <button class="secondary" id="editSaved">Editar foto</button>
       <button class="secondary" id="pin">Dejar como foto fija</button>
       <p>Una foto fija pausa los cambios automáticos. Puedes reanudarlos en Ajustes.</p>
       <button id="removePhoto"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3m-10 0 1 15h12l1-15M10 10v7m4-7v7"/></svg>Eliminar del álbum</button>
@@ -485,6 +491,7 @@ function choose(item, url, proof) {
     if (ok) note(fixed ? "Foto fija en el marco." : "Ya está en el marco.");
   };
   $("display").onclick = () => send(false);
+  $("editSaved").onclick = () => openStudio("editar", null, false, item);
   $("pin").onclick = () => send(true);
   $("removeMessage").textContent =
     "Se borrará solo de «" +
@@ -766,6 +773,28 @@ async function preparePhoto(file, mode, bias, processing) {
   if (!thumb) throw Error("No se ha podido crear la miniatura.");
   return { epd, thumb };
 }
+// Do this once per file at save time. The preview cache only holds the
+// reviewed panel bytes and a small visible JPEG, even during long batches.
+async function editableThumbnail(photo, thumb, params) {
+  const img = new Image();
+  const url = URL.createObjectURL(photo.file);
+  try {
+    img.src = url;
+    await img.decode();
+    const source = await makeEditSource(img);
+    const recipe = makeQuickRecipe({
+      params,
+      mode: photo.mode,
+      offset: photo.offset / 100,
+      sourceWidth: img.naturalWidth,
+      sourceHeight: img.naturalHeight,
+    });
+    return packEditable(thumb, source, recipe);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 async function sendPhoto(file, album, { epd, thumb }) {
   info = await request("system-info");
   if (
@@ -773,7 +802,7 @@ async function sendPhoto(file, album, { epd, thumb }) {
     epd.byteLength + thumb.size + 98304
   )
     throw Error(
-      "Falta espacio. Toca una foto guardada y elige «Eliminar del álbum» para liberar espacio.",
+      "Falta espacio. Prueba a desmarcar «Conservar foto editable» o libera espacio en el álbum.",
     );
   const stem = uploadBaseName(file.name, Date.now()),
     filename = stem + ".epdgz";
@@ -937,6 +966,7 @@ $("picker").onchange = () => {
     if (form.hidden || save.disabled || !allApproved()) return;
     const album = $("destination").value,
       now = $("now").checked,
+      editable = $("keepEditable").checked,
       added = [];
     const ok = await task("Preparando fotos…", async () => {
       try {
@@ -951,13 +981,11 @@ $("picker").onchange = () => {
               "…",
           );
           await pause(35);
-          added.push(
-            await sendPhoto(
-              photo.file,
-              album,
-              photo.proof ?? (await prepare(photo)),
-            ),
-          );
+          const { epd, thumb } = photo.proof ?? (await prepare(photo));
+          const jpeg = editable
+            ? await editableThumbnail(photo, thumb, (await processing).params)
+            : thumb;
+          added.push(await sendPhoto(photo.file, album, { epd, thumb: jpeg }));
         }
         const saved = await request("images?album=" + encode(album));
         if (
@@ -998,21 +1026,23 @@ $("picker").onchange = () => {
       );
   };
 };
-let studioTimer, studioFrame, waitingFile;
+let studioTimer, studioFrame, waitingFile, waitingPhoto;
 function exitStudio() {
   if (!studioFrame) return;
   clearTimeout(studioTimer);
   studioFrame.remove();
   studioFrame = null;
   waitingFile = null;
+  waitingPhoto = null;
   $("main").inert = false;
   $("studio").hidden = true;
   init();
 }
-function openStudio(view, file = null, color = false) {
+function openStudio(view, file = null, color = false, photo = null) {
   if (studioFrame || working) return;
   close();
   waitingFile = file;
+  waitingPhoto = photo;
   const host = $("studio");
   host.hidden = false;
   host.classList.add("waiting");
@@ -1046,7 +1076,13 @@ window.addEventListener("message", (event) => {
   else if (event.data?.kind === "marco-ready") {
     clearTimeout(studioTimer);
     $("studio").classList.remove("waiting");
-    if (waitingFile) {
+    if (waitingPhoto) {
+      studioFrame.contentWindow.postMessage(
+        { kind: "marco-edit", photo: waitingPhoto },
+        location.origin,
+      );
+      waitingPhoto = null;
+    } else if (waitingFile) {
       studioFrame.contentWindow.postMessage(
         { kind: "marco-file", file: waitingFile },
         location.origin,

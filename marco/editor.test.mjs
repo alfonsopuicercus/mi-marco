@@ -1,3 +1,13 @@
+import { unpackEditable } from "../webapp/src-es/utils/editSource.js";
+function visibleJPEG(buffer) {
+  const jpg = Buffer.from(buffer);
+  let start = 2;
+  if (jpg.readUInt16BE(start) === 0xffe0)
+    start += 2 + jpg.readUInt16BE(start + 2);
+  let end = start;
+  while (jpg.readUInt16BE(end) === 0xffef) end += 2 + jpg.readUInt16BE(end + 2);
+  return Buffer.concat([jpg.subarray(0, start), jpg.subarray(end)]);
+}
 import { canvasDigest, expectedDigest } from "./proof-test.mjs";
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
@@ -180,9 +190,10 @@ test("Edit and save photo with Spanish controls", async (t) => {
     ]);
     assert.equal(secondProof, expectedDigest(uploads[1]));
     assert.equal(uploads[1]?.length, 192000);
+    assert.ok((await unpackEditable(new Blob([thumbs[1]]))).recipe);
     assert.deepEqual(
-      thumbs[0],
-      thumbs[1],
+      visibleJPEG(thumbs[0]),
+      visibleJPEG(thumbs[1]),
       "The clean JPEG retains the same crop and original colors",
     );
     assert.ok(

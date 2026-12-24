@@ -10,6 +10,8 @@ Abre [Mi marco](http://photoframe.local/) en Safari desde la misma red wifi. Pue
 - **Aplicar a todas** pide confirmación antes de copiar el encuadre actual a todo el lote, incluidos los recortes anteriores. Después, cada foto se puede volver a ajustar por separado.
 - **Editar foto y color** abre el editor individual con controles de luz, color y recorte. El cargador rápido usa los ajustes de procesamiento guardados en el marco.
 - **Álbumes** permite elegir una foto para mostrarla, fijarla o eliminarla. **Eliminar del álbum → Eliminar foto** borra la copia de ese álbum. La pantalla puede conservar la imagen hasta el próximo cambio. El original del teléfono y las demás copias se mantienen.
+- **Álbumes → foto → Editar foto** abre la imagen guardada. Elige **Entera**, **Rellenar** o **Manual** y abre **Ajustar luz y color**. **Guardar copia** conserva las dos versiones. **Guardar cambios → Sustituir foto** comprueba la copia nueva antes de borrar la anterior. Necesita espacio temporal para ambas. Al terminar, pulsa **Mostrar ahora** si quieres actualizar la pantalla.
+- **Conservar foto editable** está activado de forma predeterminada. Guarda en el marco una imagen reducida de hasta 1000 píxeles de lado y 150 KiB, con los ajustes y las zonas fuera del recorte. Cualquier persona que tenga acceso al álbum puede recuperar esas zonas. Desmarca la casilla si solo quieres guardar la parte visible. En fotos antiguas solo se puede trabajar a partir del recorte guardado, con menos detalle.
 - **Ajustes** permite seleccionar álbumes, orden aleatorio o secuencial y horario diario o intervalo fijo.
 
 ## Actualización por wifi

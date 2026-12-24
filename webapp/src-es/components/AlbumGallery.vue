@@ -4,6 +4,11 @@ import { useAppStore } from "../stores";
 import { panelCanvas } from "../utils/panelPreview.js";
 
 const appStore = useAppStore();
+const emit = defineEmits(["edit"]);
+function editPhoto() {
+  displayDialog.value = false;
+  emit("edit", imageToDisplay.value);
+}
 
 const newAlbumDialog = ref(false);
 const newAlbumName = ref("");
@@ -412,6 +417,7 @@ onBeforeUnmount(() => observer?.disconnect());
       <v-card-actions>
         <v-spacer />
         <v-btn variant="text" @click="displayDialog = false"> Cancelar </v-btn>
+        <v-btn color="primary" variant="tonal" @click="editPhoto"> Editar foto </v-btn>
         <v-btn color="primary" @click="displayImage"> Mostrar </v-btn>
       </v-card-actions>
     </v-card>

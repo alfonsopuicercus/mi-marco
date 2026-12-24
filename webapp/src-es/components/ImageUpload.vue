@@ -1,6 +1,11 @@
 <script setup>
 import { ref, onMounted, computed, watch } from "vue";
 import { useAppStore, useSettingsStore } from "../stores";
+import { getPreset } from "@aitjcize/epaper-image-convert";
+import { openEdit } from "../utils/openEdit";
+import { saveEdit, uploadedPair } from "../utils/saveEdit";
+import { makeEditSource, packEditable } from "../utils/editSource";
+import { makeRecipe } from "../utils/editRecipe";
 import { cleanOriginal } from "../utils/panelPreview";
 import ImageProcessing from "./ImageProcessing.vue";
 import { IDENTITY, orientCanvas } from "../utils/orientation";
@@ -15,16 +20,80 @@ function toggleWideEdit() {
   wideEdit.value = !wideEdit.value;
 }
 
-// In wide-edit mode the processing controls render next to the preview (as well
-// as in Settings > Processing); both bind the same store, so these mirror the
-// handlers there.
+// A saved photo has its own adjustments. They must never change the defaults
+// used by the next upload or the Settings page.
+const emit = defineEmits(["close-edit"]);
+const editing = ref(null),
+  opening = ref(false),
+  openError = ref("");
+const savedEdit = ref(null),
+  editError = ref(""),
+  editParams = ref(null),
+  editPreset = ref("");
+const keepEditable = ref(true),
+  confirmReplace = ref(false);
+const editingSaved = computed(() => !!editing.value || opening.value || !!openError.value);
+const savingEdit = computed(() => editingSaved.value && uploading.value);
+const activeParams = computed(() => editParams.value ?? settingsStore.params);
+const activePreset = computed(() => (editing.value ? editPreset.value : settingsStore.preset));
 function onParamsUpdate(newParams) {
-  Object.assign(settingsStore.params, newParams);
+  Object.assign(activeParams.value, newParams);
+  if (editing.value) editPreset.value = settingsStore.derivePresetFromParams(editParams.value);
+}
+function onPresetChange(preset) {
+  if (!editing.value) {
+    if (preset === "custom") settingsStore.preset = preset;
+    else settingsStore.applyPreset(preset);
+    return;
+  }
+  editPreset.value = preset;
+  if (preset === "custom") return;
+  const values = getPreset(preset);
+  if (values) {
+    for (const key of Object.keys(editParams.value)) {
+      if (Object.hasOwn(values, key)) editParams.value[key] = values[key];
+    }
+  }
 }
 
-function onPresetChange(preset) {
-  if (preset !== "custom") {
-    settingsStore.applyPreset(preset);
+async function editSaved(item) {
+  if (editingSaved.value || uploading.value) return;
+  opening.value = true;
+  resetUpload();
+  try {
+    const entry = await openEdit(item);
+    const { params, scaleMode, backgroundColor } = entry.recipe;
+    editParams.value = { ...settingsStore.params, ...params, scaleMode, backgroundColor };
+    editPreset.value = settingsStore.derivePresetFromParams(editParams.value);
+    editing.value = entry;
+    keepEditable.value = true;
+    opening.value = false;
+    await processFile(entry.file);
+  } catch (error) {
+    openError.value = error.message || "No se pudo abrir la foto del álbum.";
+  } finally {
+    opening.value = false;
+  }
+}
+function finishEdit() {
+  if (uploading.value) return;
+  resetUpload();
+  editing.value = editParams.value = savedEdit.value = null;
+  editError.value = openError.value = "";
+  confirmReplace.value = false;
+  keepEditable.value = true;
+  emit("close-edit");
+}
+async function displayEdit() {
+  if (uploading.value || !savedEdit.value) return;
+  uploading.value = true;
+  let ok = false;
+  try {
+    ok = await appStore.displayImage(editing.value.album, savedEdit.value.filename);
+  } finally {
+    uploading.value = false;
+    if (ok) finishEdit();
+    else editError.value = "La foto está guardada. No se pudo mostrar en la pantalla.";
   }
 }
 
@@ -84,9 +153,10 @@ async function onFileSelected(event) {
   await processFile(file);
 }
 
-defineExpose({ processFile });
+defineExpose({ processFile, editSaved, editingSaved, savingEdit });
 
 async function processFile(file) {
+  processedResult.value = null;
   selectedFile.value = file;
 
   sourceCanvas.value = null;
@@ -129,7 +199,16 @@ function loadImage(file) {
 }
 
 async function uploadImage(mode = "upload") {
-  if (!selectedFile.value || !sourceCanvas.value || !imageProcessor) return;
+  if (
+    uploading.value ||
+    savedEdit.value ||
+    !selectedFile.value ||
+    !sourceCanvas.value ||
+    !imageProcessor
+  )
+    return;
+  confirmReplace.value = false;
+  editError.value = "";
 
   uploading.value = true;
   uploadProgress.value = 0;
@@ -137,17 +216,17 @@ async function uploadImage(mode = "upload") {
   try {
     // Get processing parameters
     const params = {
-      exposure: settingsStore.params.exposure,
-      saturation: settingsStore.params.saturation,
-      toneMode: settingsStore.params.toneMode,
-      contrast: settingsStore.params.contrast,
-      strength: settingsStore.params.strength,
-      shadowBoost: settingsStore.params.shadowBoost,
-      highlightCompress: settingsStore.params.highlightCompress,
-      midpoint: settingsStore.params.midpoint,
-      colorMethod: settingsStore.params.colorMethod,
-      ditherAlgorithm: settingsStore.params.ditherAlgorithm,
-      compressDynamicRange: settingsStore.params.compressDynamicRange,
+      exposure: activeParams.value.exposure,
+      saturation: activeParams.value.saturation,
+      toneMode: activeParams.value.toneMode,
+      contrast: activeParams.value.contrast,
+      strength: activeParams.value.strength,
+      shadowBoost: activeParams.value.shadowBoost,
+      highlightCompress: activeParams.value.highlightCompress,
+      midpoint: activeParams.value.midpoint,
+      colorMethod: activeParams.value.colorMethod,
+      ditherAlgorithm: activeParams.value.ditherAlgorithm,
+      compressDynamicRange: activeParams.value.compressDynamicRange,
     };
 
     // Always use native panel dimensions for processing
@@ -222,9 +301,33 @@ async function uploadImage(mode = "upload") {
       panY: uploadParams.panY,
     });
     const thumbCanvas = imageProcessor.generateThumbnail(clean, THUMBNAIL_MAX_DIM);
-    const thumbnailBlob = await new Promise((resolve) => {
+    let thumbnailBlob = await new Promise((resolve) => {
       thumbCanvas.toBlob(resolve, "image/jpeg", 0.85);
     });
+    if (!thumbnailBlob) throw Error("No se pudo preparar la foto.");
+    if (mode !== "display" && canSaveToAlbum.value && keepEditable.value) {
+      const master = editing.value?.master || (await makeEditSource(sourceCanvas.value));
+      const recipe = makeRecipe({
+        params,
+        scaleMode,
+        uploadParams,
+        sourceWidth: sourceCanvas.value.width,
+        sourceHeight: sourceCanvas.value.height,
+      });
+      thumbnailBlob = await packEditable(thumbnailBlob, master, recipe);
+    }
+    if (editing.value) {
+      savedEdit.value = await saveEdit({
+        ...editing.value,
+        epd: rawBlob,
+        thumbnail: thumbnailBlob,
+        replace: mode === "replace",
+      });
+      window.scrollTo(0, 0);
+      await appStore.loadSystemInfo();
+      await appStore.loadImages(editing.value.album);
+      return;
+    }
     const thumbFilename = `${baseName}.jpg`;
 
     // Create form data
@@ -236,28 +339,33 @@ async function uploadImage(mode = "upload") {
     // If mode is 'display' or SD card not available, use display-image endpoint
     const isDirectDisplay = mode === "display" || !canSaveToAlbum.value;
 
+    const album = appStore.selectedAlbum;
     const uploadUrl = isDirectDisplay
       ? "/api/display-image"
-      : `/api/upload?album=${encodeURIComponent(appStore.selectedAlbum)}`;
-
+      : "/api/upload?album=" + encodeURIComponent(album);
     const response = await fetch(uploadUrl, {
       method: "POST",
       body: formData,
     });
-
     if (response.ok) {
+      await appStore.loadSystemInfo();
+      if (!isDirectDisplay) {
+        const receipt = await response.json();
+        await appStore.loadImages(album);
+        if (!uploadedPair(receipt, appStore.images, album, rawFilename, thumbFilename)) {
+          showMessage(
+            "No se pudo comprobar la foto completa. Revisa el álbum antes de repetir.",
+            "error"
+          );
+          return;
+        }
+      }
       showMessage(
         isDirectDisplay
           ? "Foto enviada al marco."
-          : `Foto guardada en «${appStore.albumLabel(appStore.selectedAlbum)}».`,
+          : "Foto guardada en «" + appStore.albumLabel(album) + "».",
         "success"
       );
-      // Reload system info to update storage numbers whether in display or album mode
-      await appStore.loadSystemInfo();
-
-      if (!isDirectDisplay && canSaveToAlbum.value) {
-        await appStore.loadImages(appStore.selectedAlbum);
-      }
 
       // Only reset if we are uploading or if we are in no-sdcard mode
       // If we are in display mode with sdcard, keep the UI open for adjustments
@@ -271,6 +379,12 @@ async function uploadImage(mode = "upload") {
       );
     }
   } catch (error) {
+    if (editing.value) {
+      editError.value = savedEdit.value
+        ? "Vuelve a abrir el álbum para ver la foto guardada."
+        : error.message || "No se pudo guardar la edición.";
+      return;
+    }
     console.error("Error al enviar la foto", error);
     showMessage("No se ha podido enviar la foto. Comprueba la conexión al marco.", "error");
   } finally {
@@ -279,6 +393,7 @@ async function uploadImage(mode = "upload") {
 }
 
 function resetUpload() {
+  processedResult.value = null;
   selectedFile.value = null;
 
   showPreview.value = false;
@@ -365,6 +480,11 @@ const snackbarColor = ref("info");
 // of a blank preview with buttons that do nothing. A HEIC photo is the usual
 // case: only Safari decodes them, and nothing here converts.
 function onImageUnreadable() {
+  if (editing.value) {
+    openError.value = "No se pudo leer la foto guardada. El álbum sigue igual.";
+    resetUpload();
+    return;
+  }
   if (!selectedFile.value) return;
   const name = selectedFile.value?.name ?? "";
   showMessage(
@@ -551,6 +671,7 @@ async function generateAiImage() {
             {{ storageUsedPercent }}%
           </v-chip>
           <v-btn
+            v-if="!editingSaved"
             icon="mdi-delete-sweep"
             size="x-small"
             variant="text"
@@ -573,9 +694,36 @@ async function generateAiImage() {
         @change="onFileSelected"
       />
 
+      <p v-if="opening" role="status">Abriendo la foto del álbum…</p>
+      <div v-else-if="openError || savedEdit" role="status" class="saved-actions">
+        <p v-if="openError">{{ openError }}</p>
+        <template v-else>
+          <p>
+            {{
+              savedEdit.warning ||
+              (savedEdit.replaced
+                ? "Cambios guardados en el álbum."
+                : "Copia guardada. La foto anterior sigue en el álbum.")
+            }}
+          </p>
+          <p>La pantalla conserva la imagen anterior hasta el próximo cambio.</p>
+          <v-btn block color="primary" size="large" :loading="uploading" @click="displayEdit"
+            >Mostrar ahora</v-btn
+          >
+        </template>
+        <v-btn
+          id="finishEdit"
+          block
+          variant="tonal"
+          size="large"
+          :disabled="uploading"
+          @click="finishEdit"
+          >Volver al álbum</v-btn
+        >
+      </div>
       <!-- Upload Area -->
       <v-sheet
-        v-if="!showPreview"
+        v-else-if="!showPreview"
         class="upload-zone d-flex flex-column align-center justify-center pa-4 text-center"
         rounded
         border
@@ -608,12 +756,28 @@ async function generateAiImage() {
 
       <!-- Preview Area with Processing. In wide-edit mode the processing
            controls render beside the preview instead of in the Settings tab. -->
-      <div v-else :class="{ 'edit-split': wideEditOn }">
+      <div v-else :inert="uploading" :class="{ 'edit-split': wideEditOn }">
         <div class="edit-preview">
+          <p v-if="editing" id="editInfo" class="mb-3 text-body-2">
+            <template v-if="editing.kind === 'legacy'"
+              >Esta foto solo conserva una versión pequeña con el recorte anterior. Puedes acercarla
+              y ajustar los colores, pero no recuperar los bordes que quedaron fuera.</template
+            >
+            <template v-else-if="editing.kind === 'inks'"
+              >Solo quedan los puntos de tinta de la pantalla. Para probar otro recorte o color, te
+              recomendamos guardar una copia.</template
+            >
+            <template v-else
+              >Los cambios solo se aplicarán a esta foto de «{{
+                appStore.albumLabel(editing.album)
+              }}».</template
+            >
+          </p>
           <ImageProcessing
+            :edit-recipe="editing?.recipe"
             ref="imageProcessingRef"
             :image-file="selectedFile"
-            :params="settingsStore.params"
+            :params="activeParams"
             :palette="settingsStore.palette"
             tone-curve-teleport="#tone-curve-slot"
             @processed="processedResult = $event"
@@ -626,10 +790,9 @@ async function generateAiImage() {
 
             <ProcessingControls
               editor
-              :params="settingsStore.params"
-              :preset="settingsStore.preset"
+              :params="activeParams"
+              :preset="activePreset"
               @update:params="onParamsUpdate"
-              @update:preset="settingsStore.preset = $event"
               @preset-change="onPresetChange"
             />
             <div id="tone-curve-slot" class="mt-4"></div>
@@ -638,7 +801,68 @@ async function generateAiImage() {
       </div>
     </v-card-text>
 
-    <v-card-actions v-if="showPreview" class="editor-actions px-4 pb-4">
+    <p v-if="editError" role="alert" class="text-error px-4 pb-4">{{ editError }}</p>
+    <div v-if="showPreview && canSaveToAlbum && !savedEdit && !openError" class="px-4 pb-4">
+      <label class="d-flex align-center ga-3 font-weight-medium">
+        <input
+          v-model="keepEditable"
+          type="checkbox"
+          class="editable-check"
+          :disabled="uploading"
+        />
+        Conservar foto editable
+      </label>
+      <p class="text-body-2 mt-1">
+        Guarda en el marco una copia reducida con los ajustes y las zonas fuera del recorte. Ocupa
+        más espacio. Desmarca la casilla para guardar solo la parte visible.
+      </p>
+    </div>
+    <div v-if="showPreview && editing && !savedEdit && !openError" class="saved-actions px-4 pb-4">
+      <v-btn
+        id="saveEdit"
+        color="primary"
+        block
+        size="large"
+        :disabled="!sourceCanvas || !processedResult || uploading"
+        @click="confirmReplace = true"
+        >Guardar cambios</v-btn
+      >
+      <v-btn
+        id="saveCopy"
+        variant="tonal"
+        block
+        size="large"
+        :disabled="!sourceCanvas || !processedResult || uploading"
+        @click="uploadImage('copy')"
+        >Guardar copia</v-btn
+      >
+      <p v-if="uploading" role="status">Guardando y comprobando la foto…</p>
+      <v-btn id="cancelEdit" variant="text" block :disabled="uploading" @click="finishEdit"
+        >Cancelar</v-btn
+      >
+      <v-dialog v-model="confirmReplace" max-width="400">
+        <v-card class="pa-5 saved-actions">
+          <h2 class="text-h6">¿Sustituir esta foto?</h2>
+          <p>
+            La edición reemplazará la foto en «{{ appStore.albumLabel(editing.album) }}». Para
+            conservar las dos, cancela y elige «Guardar copia».
+          </p>
+          <v-btn
+            id="confirmEdit"
+            block
+            color="primary"
+            size="large"
+            :disabled="uploading"
+            @click="uploadImage('replace')"
+            >Sustituir foto</v-btn
+          >
+          <v-btn id="cancelReplace" block variant="text" @click="confirmReplace = false"
+            >Cancelar</v-btn
+          >
+        </v-card>
+      </v-dialog>
+    </div>
+    <v-card-actions v-if="showPreview && !editingSaved" class="editor-actions px-4 pb-4">
       <v-btn variant="text" :disabled="uploading" @click="resetUpload"> Cancelar </v-btn>
       <v-spacer />
       <v-select
@@ -677,7 +901,7 @@ async function generateAiImage() {
       </v-btn>
     </v-card-actions>
 
-    <p v-if="showPreview && canSaveToAlbum" class="px-4 pb-4 text-body-2">
+    <p v-if="showPreview && !editingSaved && canSaveToAlbum" class="px-4 pb-4 text-body-2">
       «Mostrar ahora» cambia la pantalla sin guardar. «Guardar en álbum» conserva la foto en el
       marco.
     </p>
@@ -751,6 +975,17 @@ async function generateAiImage() {
 </template>
 
 <style scoped>
+.saved-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.editable-check {
+  appearance: auto;
+  width: 22px;
+  height: 22px;
+  accent-color: #00534c;
+}
 .upload-zone {
   cursor: pointer;
   min-height: 200px;

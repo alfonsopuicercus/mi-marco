@@ -1,6 +1,7 @@
 <script setup>
 import { ref, watch, onMounted, onUnmounted } from "vue";
 import { cleanOriginal, proofImage } from "../utils/panelPreview";
+import { readRecipe, restoreManual } from "../utils/editRecipe";
 import ToneCurve from "./ToneCurve.vue";
 import { IDENTITY, rotated, mirrored, orientCanvas } from "../utils/orientation";
 import { useAppStore, useSettingsStore } from "../stores";
@@ -10,6 +11,7 @@ const props = defineProps({
     type: File,
     default: null,
   },
+  editRecipe: { type: Object, default: null },
   params: {
     type: Object,
     required: true,
@@ -46,10 +48,10 @@ const scaleMode = ref("cover");
 // on the same page); a per-image override is simply replaced by the newer
 // default the user just chose
 watch(
-  () => [props.params?.scaleMode, props.params?.backgroundColor],
-  ([mode, bg]) => {
-    if (mode) scaleMode.value = mode;
-    if (bg) bgColorMode.value = bg;
+  [() => props.params?.scaleMode, () => props.params?.backgroundColor],
+  ([mode, bg], [oldMode, oldBg]) => {
+    if (mode && mode !== oldMode) scaleMode.value = mode;
+    if (bg && bg !== oldBg) bgColorMode.value = bg;
   }
 );
 
@@ -274,11 +276,13 @@ watch(
 );
 
 // Watch for background color changes
-watch(bgColorMode, async () => {
-  if (sourceCanvas && isReady.value) {
-    await updatePreview();
-  }
-});
+watch(
+  bgColorMode,
+  () => {
+    if (sourceCanvas && isReady.value) updatePreview();
+  },
+  { flush: "sync" }
+);
 
 // Watch the saved/applied orientation (updated only when the user saves) - the
 // frame dimensions swap, so re-lay-out and reprocess the current image.
@@ -292,14 +296,15 @@ watch(
 );
 
 // Watch for scale mode changes
-watch(scaleMode, async (newMode) => {
-  if (newMode === "custom") {
-    initCustomMode();
-  }
-  if (sourceCanvas && isReady.value) {
-    await updatePreview();
-  }
-});
+watch(
+  scaleMode,
+  (newMode) => {
+    if (!sourceCanvas || !isReady.value) return;
+    if (newMode === "custom") initCustomMode();
+    updatePreview();
+  },
+  { flush: "sync" }
+);
 
 // Rotate (quarter turns, positive = clockwise) or mirror the picture, then
 // lay it out again. A turn may swap the picture's width and height, so the
@@ -337,18 +342,21 @@ async function loadAndProcessImage(file) {
     decodedCanvas.width = img.width;
     decodedCanvas.height = img.height;
     decodedCanvas.getContext("2d").drawImage(img, 0, 0);
-    transform.value = { ...IDENTITY };
-    sourceCanvas = decodedCanvas;
+    const recipe = readRecipe(props.editRecipe);
+    transform.value = recipe?.transform ?? { ...IDENTITY };
 
-    // Default to the configured scale mode and background from the shared
-    // processing params (the device settings, or the page-local params on
-    // the landing-page demo); the user's per-image override below never
-    // writes back to the config
-    scaleMode.value = props.params?.scaleMode || "cover";
-    bgColorMode.value = props.params?.backgroundColor || "white";
-
-    // Reinitialize custom mode if active
-    if (scaleMode.value === "custom") {
+    // The layout watchers run synchronously. Suspend them during initialization
+    // so entering Manual cannot overwrite a restored zoom and position.
+    sourceCanvas = null;
+    scaleMode.value = recipe?.scaleMode ?? props.params?.scaleMode ?? "cover";
+    bgColorMode.value = recipe?.backgroundColor ?? props.params?.backgroundColor ?? "white";
+    sourceCanvas = orientCanvas(decodedCanvas, transform.value);
+    if (recipe?.manual) {
+      const layout = restoreManual(recipe.manual, sourceCanvas, getFrameDimensions());
+      customZoom.value = layout.zoom;
+      customPanX.value = layout.panX;
+      customPanY.value = layout.panY;
+    } else if (scaleMode.value === "custom") {
       initCustomMode();
     }
 
@@ -556,6 +564,7 @@ defineExpose({
   getPalette: currentPalette,
   getUploadParams() {
     return {
+      ...getFrameDimensions(),
       backgroundColorName: bgColorMode.value,
       transform: { ...transform.value },
       zoom: customZoom.value,

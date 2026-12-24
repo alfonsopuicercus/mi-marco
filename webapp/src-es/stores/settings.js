@@ -262,11 +262,10 @@ export const useSettingsStore = defineStore("settings", () => {
     "compressDynamicRange",
   ];
 
-  function matchesPreset(presetName) {
+  function matchesPreset(presetName, current) {
     const target = getPreset(presetName);
     if (!target) return false;
 
-    const current = params.value;
     for (const key of presetKeys) {
       if (!(key in target)) continue;
       const a = current[key];
@@ -283,9 +282,9 @@ export const useSettingsStore = defineStore("settings", () => {
     return true;
   }
 
-  function derivePresetFromParams() {
+  function derivePresetFromParams(current = params.value) {
     for (const name of presetNames) {
-      if (matchesPreset(name)) return name;
+      if (matchesPreset(name, current)) return name;
     }
     return "custom";
   }
@@ -877,6 +876,7 @@ export const useSettingsStore = defineStore("settings", () => {
     palette,
     preset,
     presetNames,
+    derivePresetFromParams,
     applyPreset,
     loadSettings,
     loadDeviceSettings,
