@@ -48,3 +48,6 @@ specs/.tools/
 Backups/
 backups/
 *.log
+
+# Local Wrangler tool state
+.wrangler/

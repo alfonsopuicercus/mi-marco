@@ -1,0 +1,30 @@
+name = "mi-marco"
+main = "worker.mjs"
+compatibility_date = "2026-03-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+preview_urls = false
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = true
+html_handling = "none"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "mi-marco"
+database_id = "00000000-0000-0000-0000-000000000000"
+
+[[ratelimits]]
+name = "SIGNIN_LIMIT"
+namespace_id = "5738291"
+simple = { limit = 8, period = 60 }
+
+[[durable_objects.bindings]]
+name = "HUB"
+class_name = "MarcoHub"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["MarcoHub"]

@@ -1,0 +1,6 @@
+public/
+.dev.vars*
+wrangler.live.*
+.wrangler/
+node_modules/
+__pycache__/

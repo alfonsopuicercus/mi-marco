@@ -2,6 +2,10 @@
 
 Marco de fotos de tinta electrónica en español para **Seeed Studio XIAO ePaper Display Board EE04, ESP32-S3 y Spectra 6 de 7,3 pulgadas (800 × 480)**. La página y el editor se ejecutan en el marco y en el navegador del teléfono. Una vez configurado el wifi, funciona sin ordenador y sin una aplicación de pago.
 
+## Acceso desde fuera de casa
+
+La [web opcional en Cloudflare](cloud/README.md) ofrece una dirección fija con contraseña y una copia de los álbumes. El marco recibe los cambios por una conexión saliente. Puedes seguir usando la página local en la red de casa.
+
 ## Uso en el iPhone
 
 Abre [Mi marco](http://photoframe.local/) en Safari desde la misma red wifi. Puedes usar Compartir → Añadir a pantalla de inicio.
@@ -51,6 +55,6 @@ make test-host
 make check-tla
 ```
 
-Regenera `marco/index.html` con `node marco/build.mjs` después de cambiar la página. Prueba los cambios en una rama antes de fusionarla. Al subir a `main`, [GitHub Actions](https://github.com/alfonsopuicercus/mi-marco/actions) compila la aplicación con ESP-IDF, ejecuta las pruebas y publica una versión si se cumplen las comprobaciones. El número de compilación es el número de ejecución del flujo más cinco. Una ejecución fallida puede dejar un salto en la numeración. Para volver a una versión del código, revierte el cambio en un nuevo commit de `main` y deja que se genere una versión superior.
+Regenera `marco/index.html` con `node marco/build.mjs` después de cambiar la página. Prueba los cambios en una rama antes de fusionarla. Al subir cambios de firmware a `main`, [GitHub Actions](https://github.com/alfonsopuicercus/mi-marco/actions) compila la aplicación con ESP-IDF, ejecuta las pruebas y publica una versión si se cumplen las comprobaciones. La marca `[no firmware release]` ejecuta las comprobaciones sin publicar el binario. El número de compilación es el número de ejecución del flujo más cinco. Una ejecución fallida puede dejar un salto en la numeración. Para volver a una versión del código, revierte el cambio en un nuevo commit de `main` y deja que se genere una versión superior.
 
 La compilación usa archivos del repositorio. Mantén fuera de Git las copias completas de la memoria flash, fotos personales, contraseñas y ajustes privados. Usa el marco solo dentro de una red de confianza.

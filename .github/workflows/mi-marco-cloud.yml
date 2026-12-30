@@ -1,0 +1,147 @@
+name: Mi marco Cloudflare
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'cloud/**'
+      - 'scripts/album_export/**'
+      - 'marco/**'
+      - 'webapp/**'
+      - 'host_tests/fixtures/processing_presets.json'
+      - '.github/workflows/mi-marco-cloud.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mi-marco-cloud-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Build the Spanish editor and cloud interface
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libcairo2-dev libpango1.0-dev libjpeg-dev libgif-dev librsvg2-dev
+          (cd webapp && npm ci && npm run build)
+          node cloud/ui/build.mjs
+      - name: Test the local exporter with synthetic photos
+        run: python3 -B -m unittest discover -s scripts/album_export
+      - name: Test the Worker, hub, import and scheduling with local fixtures
+        run: node --test --test-concurrency=1 cloud/*.test.mjs
+      - name: Exercise the mobile interface in Chromium and WebKit
+        run: |
+          (cd webapp && npx --no-install playwright install --with-deps chromium webkit)
+          node --test --test-concurrency=1 cloud/ui/*.test.mjs
+      # Pass only the tested interface, runtime modules and placeholder config.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mi-marco-cloud
+          path: |
+            cloud/public/
+            cloud/access.mjs
+            cloud/hub.mjs
+            cloud/settings.mjs
+            cloud/snapshot.mjs
+            cloud/worker.mjs
+            cloud/wrangler.toml
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
+
+  # Keep the build isolated from credentials. Only a boolean leaves this job.
+  configuration:
+    if: github.repository == 'alfonsopuicercus/mi-marco' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+    steps:
+      - name: Check whether automatic deployment is configured
+        id: check
+        env:
+          READY: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' && secrets.MI_MARCO_D1_ID != '' }}
+        run: |
+          echo "ready=$READY" >> "$GITHUB_OUTPUT"
+          if [[ "$READY" != true ]]; then
+            echo "Cloudflare deployment skipped. Repository secrets are incomplete." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  deploy:
+    needs: [checks, configuration]
+    if: github.repository == 'alfonsopuicercus/mi-marco' && github.ref == 'refs/heads/main' && needs.configuration.outputs.ready == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mi-marco-cloud
+          path: release
+      - name: Install Wrangler and validate the bundle without credentials
+        working-directory: release
+        run: |
+          test -s public/index.html
+          test -s public/original.html
+          npm exec --yes --package=wrangler@4.78.0 -- wrangler deploy --dry-run \
+            --config wrangler.toml --keep-vars --no-experimental-provision --no-experimental-auto-create
+      - name: Check that the tested commit is still the tip of main
+        id: tip
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          head=$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)
+          if [[ "$head" == "$GITHUB_SHA" ]]; then
+            echo 'current=true' >> "$GITHUB_OUTPUT"
+          else
+            echo "A newer commit is on main. Skipping this deployment." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Deploy to the existing Worker and D1 binding
+        if: steps.tip.outputs.current == 'true'
+        working-directory: release
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          MI_MARCO_D1_ID: ${{ secrets.MI_MARCO_D1_ID }}
+        run: |
+          set -euo pipefail
+          umask 077
+          trap 'rm -f -- wrangler.live.toml' EXIT
+          node --input-type=module <<'JS'
+          import { readFileSync, writeFileSync } from "node:fs";
+          const placeholder = "00000000-0000-0000-0000-000000000000";
+          const id = process.env.MI_MARCO_D1_ID;
+          const config = readFileSync("wrangler.toml", "utf8");
+          const key = 'database_id = "' + placeholder + '"';
+          if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id) ||
+              id === placeholder || config.split(key).length !== 2)
+            throw Error("Invalid D1 binding or unexpected Wrangler template.");
+          writeFileSync("wrangler.live.toml", config.replace(key, 'database_id = "' + id + '"'), {flag: "wx"});
+          JS
+          unset MI_MARCO_D1_ID
+          # Wrangler prints binding IDs by default. Keep them out of public logs.
+          if ! npm exec --yes --offline --package=wrangler@4.78.0 -- wrangler deploy \
+            --config wrangler.live.toml --keep-vars --no-experimental-provision --no-experimental-auto-create \
+            --message "GitHub $GITHUB_SHA" >"$RUNNER_TEMP/deploy.log" 2>&1; then
+            grep -Eo 'code: [0-9]+|HTTP [0-9]{3}' "$RUNNER_TEMP/deploy.log" || true
+            echo "::error::Worker deployment failed. Check the Cloudflare token, account, and existing D1 binding."
+            exit 1
+          fi

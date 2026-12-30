@@ -25,6 +25,7 @@
 #include "esp_vfs_dev.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "marco_push.h"
 
 #ifdef CONFIG_EXT_RTC_ENABLED
 #include "ext_rtc.h"
@@ -969,6 +970,7 @@ void app_main(void)
     ESP_ERROR_CHECK(http_server_init());
     http_server_set_ready();
 
+    marco_push_enable();
     ESP_LOGI(TAG, "PhotoFrame started successfully");
 
     if (wifi_err == ESP_OK) {

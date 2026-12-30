@@ -613,3 +613,10 @@ firmware_test(wifi_mode_test SOURCES test_wifi_mode.cpp ../main/wifi_mode.c)
 
 # The captive portal DNS answer
 firmware_test(dns_reply_test SOURCES test_dns_reply.cpp ../main/dns_reply.c)
+
+# EE04 cloud controls, synthetic time, transport and gallery.
+add_executable(marco_socket_test test_marco_socket.c)
+add_test(NAME Marco.Socket COMMAND marco_socket_test)
+add_executable(marco_push_test test_marco_push.c ../main/cron.c)
+target_link_libraries(marco_push_test PRIVATE cjson)
+add_test(NAME Marco.Push COMMAND marco_push_test)

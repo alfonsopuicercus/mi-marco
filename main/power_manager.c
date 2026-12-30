@@ -13,6 +13,8 @@
 #include <nvs_flash.h>
 #include <time.h>
 
+#include "marco_push.h"
+
 #if CONFIG_SOC_USB_SERIAL_JTAG_SUPPORTED
 #include <hal/usb_serial_jtag_ll.h>
 #endif
@@ -86,6 +88,11 @@ static void rotation_timer_task(void *arg)
             board_hal_is_usb_connected() || !config_manager_get_deep_sleep_enabled();
 
         if (!should_use_active_rotation) {
+            continue;
+        }
+
+        if (marco_push_tick()) {
+            next_rotation_time = 0;
             continue;
         }
 
@@ -348,7 +355,7 @@ esp_err_t power_manager_init(void)
         xTaskCreate(sleep_timer_task, "sleep_timer", POWER_MANAGER_SLEEP_TASK_STACK, NULL, 5,
                     &sleep_timer_task_handle);
     }
-    xTaskCreate(rotation_timer_task, "rotation_timer", 8192, NULL, 5, &rotation_timer_task_handle);
+    xTaskCreate(rotation_timer_task, "rotation_timer", 12288, NULL, 5, &rotation_timer_task_handle);
 
     power_manager_enable_auto_light_sleep();
 

@@ -39,8 +39,10 @@
 #include "image_processor.h"
 #include "image_routes.h"
 #include "lwip/sockets.h"
+#include "marco_push.h"
 #include "nvs_flash.h"
 #include "ota_manager.h"
+#include "ota_trial.h"
 #include "panel_store.h"
 #include "periodic_tasks.h"
 #include "pin_store.h"
@@ -1967,6 +1969,9 @@ static esp_err_t system_info_handler(httpd_req_t *req)
     cJSON_AddStringToObject(response, "compile_date", app_desc->date);
     cJSON_AddStringToObject(response, "idf_version", app_desc->idf_ver);
     add_last_crash(response);
+    marco_push_status(response);
+    cJSON_AddNumberToObject(response, "uptime_seconds", esp_timer_get_time() / 1000000);
+    cJSON_AddBoolToObject(response, "trial_pending", ota_trial_pending());
 
     char *json_str = cJSON_Print(response);
     httpd_resp_set_type(req, "application/json");

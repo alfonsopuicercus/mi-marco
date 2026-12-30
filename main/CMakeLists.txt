@@ -21,6 +21,9 @@ set(SOURCES
     "image_routes.c"
     "jpeg_header.c"
     "main.c"
+    "marco_push.c"
+    "marco_socket.c"
+    "marco_offline.c"
     "mdns_service.c"
     "network_backoff.c"
     "ota_policy.c"
@@ -85,6 +88,7 @@ set(PRIV_REQUIRES
     espressif__libpng
     espressif__zlib
     espressif__mdns
+    espressif__esp_websocket_client
     fatfs
     mbedtls
     memfs

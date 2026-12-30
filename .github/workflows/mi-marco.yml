@@ -3,6 +3,11 @@ name: Mi marco EE04
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'cloud/**'
+      - '.github/workflows/mi-marco-cloud.yml'
+      - 'scripts/album_export/**'
+      - '**/*.md'
 
 # Keep successive publications in order. A superseded commit can finish
 # its tests, but only the tip of main may publish an update.
@@ -65,7 +70,7 @@ jobs:
       - name: Build both web interfaces and the EE04 setup screens
         run: |
           sudo apt-get update
-          sudo apt-get install -y librsvg2-bin libcairo2-dev libpango1.0-dev libjpeg-dev libgif-dev librsvg2-dev
+          sudo apt-get install -y libssl-dev librsvg2-bin libcairo2-dev libpango1.0-dev libjpeg-dev libgif-dev librsvg2-dev
           python3 -m pip install qrcode==8.3.1
           (cd webapp && npm ci && npm run build)
           node marco/build.mjs
@@ -104,7 +109,9 @@ jobs:
 
   publish:
     needs: [checks, firmware]
-    if: github.repository == 'alfonsopuicercus/mi-marco' && github.ref == 'refs/heads/main'
+    if: >-
+      github.repository == 'alfonsopuicercus/mi-marco' && github.ref == 'refs/heads/main' &&
+      !contains(github.event.head_commit.message, '[no firmware release]')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

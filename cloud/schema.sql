@@ -1,0 +1,15 @@
+CREATE TABLE IF NOT EXISTS albums(
+  name TEXT PRIMARY KEY NOT NULL, enabled INTEGER NOT NULL DEFAULT 0
+);
+INSERT OR IGNORE INTO albums(name,enabled) VALUES('Default',1);
+CREATE TABLE IF NOT EXISTS photos(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, album TEXT NOT NULL REFERENCES albums(name) ON DELETE CASCADE,
+  filename TEXT NOT NULL, thumbnail TEXT NOT NULL, epd TEXT NOT NULL, jpeg TEXT NOT NULL,
+  bytes INTEGER NOT NULL, tag TEXT NOT NULL,
+  UNIQUE(album,filename), UNIQUE(album,thumbnail)
+);
+CREATE TABLE IF NOT EXISTS frame(
+  id INTEGER PRIMARY KEY CHECK(id=1), config TEXT, due INTEGER, processing TEXT, palette TEXT,
+  selected INTEGER, epd TEXT, jpeg TEXT, tag TEXT, confirmed TEXT, seen INTEGER
+);
+INSERT OR IGNORE INTO frame(id) VALUES(1);

@@ -33,6 +33,7 @@
 #include "http_auth.h"
 #include "http_upload.h"
 #include "image_processor.h"
+#include "marco_push.h"
 #include "mbedtls/x509.h"
 #include "mdns_service.h"
 #include "nvs.h"
@@ -1157,6 +1158,10 @@ esp_err_t trigger_image_rotation_at(rotation_trigger_t trigger, time_t now)
     if (rotation_mode == ROTATION_MODE_URL) {
         ESP_LOGI(TAG, "URL rotation (schedule %s) - downloading from: %s", sched->id, sched->url);
 
+        if (!marco_transfer_begin()) {
+            free(sched);
+            return ESP_ERR_INVALID_STATE;
+        }
         bool not_modified = false;
         if (fetch_and_display_image_from_url(sched, trigger, &not_modified) == ESP_OK) {
             if (not_modified) {
@@ -1168,6 +1173,7 @@ esp_err_t trigger_image_rotation_at(rotation_trigger_t trigger, time_t now)
             ESP_LOGE(TAG, "Failed to fetch image from URL; keeping the current picture");
             result = ESP_FAIL;
         }
+        marco_transfer_end();
     } else {
         // A storage picture isn't the URL's: a 304 for its ETag must not keep it
         // up. Nothing drawn leaves the URL's picture, and its ETag, in place.
