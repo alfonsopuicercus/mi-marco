@@ -86,6 +86,7 @@ jobs:
     timeout-minutes: 10
     env:
       WRANGLER_SEND_METRICS: 'false'
+      WRANGLER_HIDE_BANNER: 'true'
     steps:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -100,7 +101,7 @@ jobs:
         run: |
           test -s public/index.html
           test -s public/original.html
-          npm exec --yes --package=wrangler@4.78.0 -- wrangler deploy --dry-run \
+          npm exec --yes --package=wrangler@4.177.0 -- wrangler deploy --dry-run \
             --config wrangler.toml --keep-vars --no-experimental-provision --no-experimental-auto-create
       - name: Check that the tested commit is still the tip of main
         id: tip
@@ -138,7 +139,7 @@ jobs:
           JS
           unset MI_MARCO_D1_ID
           # Wrangler prints binding IDs by default. Keep them out of public logs.
-          if ! npm exec --yes --offline --package=wrangler@4.78.0 -- wrangler deploy \
+          if ! npm exec --yes --offline --package=wrangler@4.177.0 -- wrangler deploy \
             --config wrangler.live.toml --keep-vars --no-experimental-provision --no-experimental-auto-create \
             --message "GitHub $GITHUB_SHA" >"$RUNNER_TEMP/deploy.log" 2>&1; then
             grep -Eo 'code: [0-9]+|HTTP [0-9]{3}' "$RUNNER_TEMP/deploy.log" || true
